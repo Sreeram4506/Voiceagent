@@ -571,7 +571,8 @@ def list_employees(request: Request):
 
 
 _AGENT_EXTRA_KEYS = ("greeting", "speech_rate", "pitch", "archetype", "dialect", "guardrails",
-                     "voice_gender", "temperature", "speaking_style", "language_style", "agent_mode")
+                     "voice_gender", "temperature", "speaking_style", "language_style", "agent_mode",
+                     "voice_engine")
 
 
 def _clamp(value, low: float, high: float, fallback: float) -> float:
@@ -598,6 +599,8 @@ def _agent_extras(payload: dict) -> dict:
         out["language_style"] = "natural_mix"
     if "agent_mode" in out and out["agent_mode"] not in ("ai_agent", "recorded_audio"):
         out["agent_mode"] = "ai_agent"
+    if "voice_engine" in out and out["voice_engine"] not in ("realtime", "clear"):
+        out["voice_engine"] = "realtime"
     return out
 
 
@@ -1215,8 +1218,8 @@ def generate_prompt(request: Request, payload: dict):
     style_label = style_labels.get(style, style_labels["humanized"])
 
     lang_style = str(payload.get("language_style") or "natural_mix").strip()
-    if language in ("te", "hi"):
-        mix_names = {"te": "Telugu-English (Tenglish)", "hi": "Hindi-English (Hinglish)"}
+    if language in ("te", "hi", "kn"):
+        mix_names = {"te": "Telugu-English (Tenglish)", "hi": "Hindi-English (Hinglish)", "kn": "Kannada-English (Kanglish)"}
         mix_guidance = (
             f"- IMPORTANT: Write any example phrases in the prompt using natural {mix_names.get(language, lang_label)} code-mix: "
             f"{lang_label} grammar and endings with everyday English words mixed in (like time, rate, plot, site visit, "

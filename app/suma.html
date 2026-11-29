@@ -748,6 +748,7 @@ function _renderWizard(lists=[], agents=[]) {
           <select class="select" id="wLang">
             <option value="te" ${d.language==='te'?'selected':''}>Telugu (తెలుగు)</option>
             <option value="hi" ${d.language==='hi'?'selected':''}>Hindi (हिन्दी)</option>
+            <option value="kn" ${d.language==='kn'?'selected':''}>Kannada (ಕನ್ನಡ)</option>
             <option value="en" ${d.language==='en'?'selected':''}>English</option>
           </select>
         </div>
@@ -1065,6 +1066,7 @@ function _renderAgentStudio(agents) {
                   <select class="select" id="aLang">
                     <option value="te" ${a.language==='te'?'selected':''}>Telugu</option>
                     <option value="hi" ${a.language==='hi'?'selected':''}>Hindi</option>
+                    <option value="kn" ${a.language==='kn'?'selected':''}>Kannada</option>
                     <option value="en" ${a.language==='en'?'selected':''}>English</option>
                   </select>
                 </div>
@@ -1092,6 +1094,7 @@ function _renderAgentStudio(agents) {
                   ['Mode', (a.agent_mode||'ai_agent')==='recorded_audio' ? 'Recorded Audio' : 'AI Agent'],
                   ...((a.agent_mode||'ai_agent')!=='recorded_audio' ? [
                     ['Voice', (a.voice_gender||'female')==='male' ? 'Male' : 'Female'],
+                    ['Clarity', a.voice_engine==='clear' ? 'Clearest' : 'Fastest'],
                     ['Engine', _tierLabel(a.voice_tier)],
                     ['Speech rate', (a.speech_rate||1.05)+'×'],
                     ['Style', _styleLabel(a.speaking_style)],
@@ -1225,6 +1228,7 @@ function showCreateAgent(editEmp) {
   const isEdit = !!editEmp;
   const e = editEmp || {};
   const genderVal = e.voice_gender || 'female';
+  const engineVal = e.voice_engine || 'realtime';
   const tempVal = e.temperature || 0.85;
   const styleVal = e.speaking_style || 'humanized';
   const langStyleVal = e.language_style || 'natural_mix';
@@ -1264,6 +1268,7 @@ function showCreateAgent(editEmp) {
               <select class="select" id="caLang">
                 <option value="te" ${langVal==='te'?'selected':''}>Telugu</option>
                 <option value="hi" ${langVal==='hi'?'selected':''}>Hindi</option>
+                <option value="kn" ${langVal==='kn'?'selected':''}>Kannada</option>
                 <option value="en" ${langVal==='en'?'selected':''}>English</option>
               </select>
             </div>
@@ -1317,6 +1322,20 @@ function showCreateAgent(editEmp) {
               <span class="material-symbols-outlined text-[16px] align-middle mr-1">male</span> Male
             </button>
           </div>
+
+          <!-- Voice clarity: Realtime's own voice, or gpt-4o-mini-tts speaking Realtime's replies -->
+          <label class="text-[11px] font-semibold text-on-surface-variant mb-2 block">Voice Clarity</label>
+          <div class="flex gap-2 mb-1" id="caClarityWrap">
+            <button type="button" onclick="document.querySelectorAll('#caClarityWrap button').forEach(b=>b.className='flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-surface-container-high text-on-surface-variant hover:border-primary');this.className='flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-primary bg-primary text-white shadow-sm'" data-engine="realtime"
+              class="${engineVal!=='clear'?'flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-primary bg-primary text-white shadow-sm':'flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-surface-container-high text-on-surface-variant hover:border-primary'}">
+              <span class="material-symbols-outlined text-[16px] align-middle mr-1">bolt</span> Fastest
+            </button>
+            <button type="button" onclick="document.querySelectorAll('#caClarityWrap button').forEach(b=>b.className='flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-surface-container-high text-on-surface-variant hover:border-primary');this.className='flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-primary bg-primary text-white shadow-sm'" data-engine="clear"
+              class="${engineVal==='clear'?'flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-primary bg-primary text-white shadow-sm':'flex-1 py-2.5 rounded-xl border text-[13px] font-semibold transition-all cursor-pointer border-surface-container-high text-on-surface-variant hover:border-primary'}">
+              <span class="material-symbols-outlined text-[16px] align-middle mr-1">record_voice_over</span> Clearest
+            </button>
+          </div>
+          <p class="text-[11px] text-on-surface-variant mb-3">Clearest pronounces Telugu words more accurately; each reply starts about 1 s later.</p>
 
           <!-- Voice Tier -->
           <label class="text-[11px] font-semibold text-on-surface-variant mb-2 block">Voice Engine</label>
@@ -1559,6 +1578,7 @@ function _setAgentMode(mode) {
 
 function _getAgentFormData() {
   const selectedGender = document.querySelector('#caGenderWrap button.bg-primary')?.dataset?.gender || 'female';
+  const selectedEngine = document.querySelector('#caClarityWrap button.bg-primary')?.dataset?.engine || 'realtime';
   const selectedStyle = document.querySelector('#caStyleWrap button.bg-primary-container')?.dataset?.style || 'humanized';
   const selectedLangStyle = document.querySelector('#caLangStyleWrap button.bg-primary-container')?.dataset?.langstyle || 'natural_mix';
   const selectedTier = document.querySelector('input[name="caTier"]:checked')?.value || 'standard';
@@ -1569,6 +1589,7 @@ function _getAgentFormData() {
     language: $('caLang')?.value || 'te',
     script: $('caScript')?.value || 'You are Suma, a polite Telugu voice agent.',
     voice_gender: selectedGender,
+    voice_engine: selectedEngine,
     voice_tier: selectedTier,
     speaking_style: selectedStyle,
     language_style: selectedLangStyle,
