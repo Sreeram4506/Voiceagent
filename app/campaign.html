@@ -6,98 +6,109 @@
 <title>Campaign — VoiceAgent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f7;color:#1d1d1f;min-height:100vh;-webkit-font-smoothing:antialiased;display:flex}
+/* ── Signal Desk base (seed 40fd7a26): console ground, hairline rules, one signal ── */
+:root{--console-0:#0b0b0d;--console-1:#111113;--console-2:#161619;--well:#0e0e10;--rule:#26262c;--rule-2:#34343c;--ink:#ebeae6;--ink-2:#9b9a93;--ink-3:#6d6c66;--signal:#ff9e2c;--good:#46c06f;--bad:#ff5247;}
+html{color-scheme:dark}
+::selection{background:#ff9e2c;color:#1a1206}
+:focus-visible{outline:2px solid #ff9e2c;outline-offset:2px}
+*{caret-color:#ff9e2c}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:#0b0b0d}
+::-webkit-scrollbar-thumb{background:#34343c;border:2px solid #0b0b0d}
+*{scrollbar-width:thin;scrollbar-color:#34343c #0b0b0d}
 
-.sidebar{width:220px;background:rgba(255,255,255,0.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-right:1px solid rgba(0,0,0,0.06);position:fixed;top:0;left:0;bottom:0;z-index:60;display:flex;flex-direction:column;padding:20px 0}
-.sidebar-brand{padding:0 20px 24px;font-size:19px;font-weight:700;letter-spacing:-0.03em;color:#1d1d1f}
-.sidebar-brand span{color:#0071e3}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Archivo',-apple-system,BlinkMacSystemFont,sans-serif;background:#0b0b0d;color:#ebeae6;min-height:100vh;-webkit-font-smoothing:antialiased;display:flex}
+
+.sidebar{width:220px;background:rgba(17,17,19,0.85);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-right:1px solid rgba(255,255,255,0.08);position:fixed;top:0;left:0;bottom:0;z-index:60;display:flex;flex-direction:column;padding:20px 0}
+.sidebar-brand{padding:0 20px 24px;font-size:19px;font-weight:700;letter-spacing:-0.03em;color:#ebeae6}
+.sidebar-brand span{color:#ff9e2c}
 .sidebar-nav{flex:1;display:flex;flex-direction:column;gap:2px;padding:0 10px}
-.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;font-size:14px;font-weight:500;color:#636366;text-decoration:none;transition:all 0.15s;cursor:pointer;letter-spacing:-0.01em}
-.nav-item:hover{background:rgba(0,0,0,0.04);color:#1d1d1f}
-.nav-item.active{background:rgba(0,113,227,0.1);color:#0071e3}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:0;font-size:14px;font-weight:500;color:#6d6c66;text-decoration:none;transition:all 0.15s;cursor:pointer;letter-spacing:-0.01em}
+.nav-item:hover{background:rgba(0,0,0,0.04);color:#ebeae6}
+.nav-item.active{background:rgba(255,158,44,0.1);color:#ff9e2c}
 .nav-item svg{width:18px;height:18px;flex-shrink:0;opacity:0.7}
 .nav-item.active svg{opacity:1}
-.sidebar-footer{padding:16px 20px;border-top:1px solid rgba(0,0,0,0.06);font-size:12px;color:#86868b}
+.sidebar-footer{padding:16px 20px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:#9b9a93}
 
 .main{margin-left:220px;flex:1;min-height:100vh}
-.topbar{height:52px;background:rgba(255,255,255,0.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,0.06);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:40}
-.topbar h2{font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.topbar{height:52px;background:rgba(17,17,19,0.85);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:40}
+.topbar h2{font-size:27px;letter-spacing:-0.02em;font-weight:600;letter-spacing:-0.02em}
 .topbar-actions{display:flex;gap:10px;align-items:center}
 
 .content{padding:28px 32px 60px;max-width:1200px}
 
-.glass{background:rgba(255,255,255,0.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-radius:16px;border:1px solid rgba(0,0,0,0.04);box-shadow:0 1px 3px rgba(0,0,0,0.04)}
+.glass{background:rgba(17,17,19,0.85);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-radius:0;border:1px solid rgba(255,255,255,0.08);box-shadow:0 1px 3px rgba(0,0,0,0.04)}
 
-.btn{height:38px;padding:0 18px;border:none;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;transition:all 0.2s;display:inline-flex;align-items:center;gap:7px;letter-spacing:-0.01em}
-.btn-primary{background:#0071e3;color:#fff}
+.btn{height:38px;padding:0 18px;border:none;border-radius:0;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;transition:all 0.2s;display:inline-flex;align-items:center;gap:7px;letter-spacing:-0.01em}
+.btn-primary{background:#ff9e2c;color:#111113}
 .btn-primary:hover{background:#0077ED}
 .btn-primary:active{transform:scale(0.97)}
-.btn-secondary{background:rgba(0,0,0,0.05);color:#1d1d1f}
+.btn-secondary{background:rgba(0,0,0,0.05);color:#ebeae6}
 .btn-secondary:hover{background:rgba(0,0,0,0.08)}
-.btn-danger{background:rgba(255,59,48,0.1);color:#ff3b30}
-.btn-danger:hover{background:rgba(255,59,48,0.16)}
-.btn-success{background:#34c759;color:#fff}
+.btn-danger{background:rgba(255,82,71,0.1);color:#ff5247}
+.btn-danger:hover{background:rgba(255,82,71,0.16)}
+.btn-success{background:#46c06f;color:#111113}
 .btn-success:hover{background:#2db84e}
-.btn-stop{background:#ff3b30;color:#fff}
-.btn-stop:hover{background:#e5352b}
+.btn-stop{background:#ff5247;color:#111113}
+.btn-stop:hover{background:#ff5247}
 .btn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
 
 .stats-row{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:20px}
 .mini-stat{padding:14px 16px;text-align:center}
-.mini-stat .label{font-size:11px;font-weight:500;color:#86868b;text-transform:uppercase;letter-spacing:0.05em}
+.mini-stat .label{font-size:11px;font-weight:500;color:#9b9a93;text-transform:uppercase;letter-spacing:0.05em}
 .mini-stat .val{font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-0.03em}
-.mini-stat .val.blue{color:#0071e3}.mini-stat .val.green{color:#34c759}.mini-stat .val.yellow{color:#ff9f0a}.mini-stat .val.red{color:#ff3b30}
+.mini-stat .val.blue{color:#ff9e2c}.mini-stat .val.green{color:#46c06f}.mini-stat .val.yellow{color:#ff9e2c}.mini-stat .val.red{color:#ff5247}
 
 .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
 .toolbar input[type="file"]{display:none}
-.toolbar .upload-label{height:38px;padding:0 18px;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px;background:rgba(0,0,0,0.05);color:#1d1d1f;transition:all 0.2s}
+.toolbar .upload-label{height:38px;padding:0 18px;border-radius:0;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px;background:rgba(0,0,0,0.05);color:#ebeae6;transition:all 0.2s}
 .toolbar .upload-label:hover{background:rgba(0,0,0,0.08)}
 .auto-status{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;margin-left:auto;padding:6px 14px;border-radius:980px}
-.auto-status.active{background:rgba(52,199,89,0.1);color:#34c759}
-.auto-status.idle{background:rgba(0,0,0,0.04);color:#86868b}
-.pulse{width:8px;height:8px;border-radius:50%;background:#34c759;animation:pulse 1.5s infinite}
+.auto-status.active{background:rgba(70,192,111,0.1);color:#46c06f}
+.auto-status.idle{background:rgba(0,0,0,0.04);color:#9b9a93}
+.pulse{width:8px;height:8px;border-radius:50%;background:#46c06f;animation:pulse 1.5s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
 
-.bulk-bar{display:none;align-items:center;gap:10px;padding:10px 16px;background:rgba(0,113,227,0.06);border-bottom:1px solid rgba(0,113,227,0.1);font-size:13px;font-weight:500;color:#0071e3}
+.bulk-bar{display:none;align-items:center;gap:10px;padding:10px 16px;background:rgba(255,158,44,0.06);border-bottom:1px solid rgba(255,158,44,0.1);font-size:13px;font-weight:500;color:#ff9e2c}
 .bulk-bar.show{display:flex}
 .bulk-bar .count{font-weight:700}
 
 table{width:100%;border-collapse:collapse}
-thead{border-bottom:1px solid rgba(0,0,0,0.06)}
-th{padding:10px 14px;text-align:left;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.06em;color:#86868b;background:rgba(0,0,0,0.015)}
-td{padding:10px 14px;font-size:14px;color:#1d1d1f;border-top:1px solid rgba(0,0,0,0.04)}
+thead{border-bottom:1px solid rgba(255,255,255,0.08)}
+th{padding:10px 14px;text-align:left;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.06em;color:#9b9a93;background:rgba(0,0,0,0.015)}
+td{padding:10px 14px;font-size:14px;color:#ebeae6;border-top:1px solid rgba(255,255,255,0.08)}
 tr{transition:background 0.15s}
 tr:hover td{background:rgba(0,0,0,0.015)}
 th:first-child,td:first-child{width:32px}
-input[type="checkbox"]{width:16px;height:16px;accent-color:#0071e3;cursor:pointer}
+input[type="checkbox"]{width:16px;height:16px;accent-color:#ff9e2c;cursor:pointer}
 
-.editable{cursor:text;padding:2px 6px;border-radius:6px;transition:background 0.2s}
+.editable{cursor:text;padding:2px 6px;border-radius:0;transition:background 0.2s}
 .editable:hover{background:rgba(0,0,0,0.04)}
-.editable input{border:1px solid #0071e3;border-radius:6px;padding:2px 6px;font-size:14px;font-family:inherit;outline:none;width:100%;background:#fff}
+.editable input{border:1px solid #ff9e2c;border-radius:0;padding:2px 6px;font-size:14px;font-family:inherit;outline:none;width:100%;background:#111113}
 
-.status-select{border:none;background:transparent;font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;padding:3px 6px;border-radius:6px;outline:none}
+.status-select{border:none;background:transparent;font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;padding:3px 6px;border-radius:0;outline:none}
 .status-select:hover{background:rgba(0,0,0,0.04)}
 
 .actions-cell{display:flex;gap:4px;align-items:center}
-.icon-btn{width:30px;height:30px;border:none;background:transparent;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;color:#86868b}
-.icon-btn:hover{background:rgba(0,0,0,0.06);color:#1d1d1f}
-.icon-btn.danger:hover{background:rgba(255,59,48,0.1);color:#ff3b30}
+.icon-btn{width:30px;height:30px;border:none;background:transparent;border-radius:0;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;color:#9b9a93}
+.icon-btn:hover{background:rgba(0,0,0,0.06);color:#ebeae6}
+.icon-btn.danger:hover{background:rgba(255,82,71,0.1);color:#ff5247}
 
 .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:980px;font-size:12px;font-weight:500}
-.badge-new{background:rgba(0,113,227,0.1);color:#0071e3}
-.badge-calling{background:rgba(255,159,10,0.12);color:#c77d08}
-.badge-done{background:rgba(52,199,89,0.12);color:#248a3d}
-.badge-failed{background:rgba(255,59,48,0.1);color:#ff3b30}
+.badge-new{background:rgba(255,158,44,0.1);color:#ff9e2c}
+.badge-calling{background:rgba(255,158,44,0.12);color:#e07d12}
+.badge-done{background:rgba(70,192,111,0.12);color:#2f9150}
+.badge-failed{background:rgba(255,82,71,0.1);color:#ff5247}
 
-.empty{padding:40px;text-align:center;color:#86868b;font-size:14px}
+.empty{padding:40px;text-align:center;color:#9b9a93;font-size:14px}
 
-.toast{position:fixed;bottom:28px;right:28px;padding:12px 20px;border-radius:14px;font-size:14px;font-weight:500;font-family:inherit;z-index:100;transition:all 0.3s ease;opacity:0;transform:translateY(8px)}
+.toast{position:fixed;bottom:28px;right:28px;padding:12px 20px;border-radius:0;font-size:14px;font-weight:500;font-family:inherit;z-index:100;transition:all 0.3s ease;opacity:0;transform:translateY(8px)}
 .toast.show{opacity:1;transform:translateY(0)}
-.toast-success{background:rgba(52,199,89,0.92);color:#fff;box-shadow:0 4px 16px rgba(52,199,89,0.3)}
-.toast-error{background:rgba(255,59,48,0.92);color:#fff;box-shadow:0 4px 16px rgba(255,59,48,0.3)}
+.toast-success{background:rgba(70,192,111,0.92);color:#111113;box-shadow:0 10px 26px -10px rgba(0,0,0,0.65)}
+.toast-error{background:rgba(255,82,71,0.92);color:#111113;box-shadow:0 10px 26px -10px rgba(0,0,0,0.65)}
 
 @media(max-width:768px){
   .sidebar{display:none}
@@ -112,6 +123,7 @@ input[type="checkbox"]{width:16px;height:16px;accent-color:#0071e3;cursor:pointe
 </style>
 </head>
 <body>
+<!-- DIRECTION CONTRACT — seed 40fd7a26 (mode: operate): matte console black, 1px hairlines, zero-radius chrome, Archivo + JetBrains Mono, ONE sodium-amber signal lighting only the live/active element; good/bad carry call states. Legacy standalone surface in the Signal Desk world. -->
 
 <nav class="sidebar">
   <div class="sidebar-brand">Voice<span>Agent</span></div>
@@ -235,7 +247,7 @@ function renderLeads() {
     const checked = selected.has(l.id) ? 'checked' : '';
     html += `<tr data-id="${l.id}">
       <td><input type="checkbox" ${checked} onchange="toggleSel(${l.id},this.checked)"></td>
-      <td style="color:#86868b;font-size:13px">${i+1}</td>
+      <td style="color:#9b9a93;font-size:13px">${i+1}</td>
       <td><span class="editable" ondblclick="editField(this,${l.id},'name')">${l.name||'—'}</span></td>
       <td><span class="editable" ondblclick="editField(this,${l.id},'phone')">${l.phone}</span></td>
       <td>
@@ -246,7 +258,7 @@ function renderLeads() {
           <option value="failed" ${l.status==='failed'?'selected':''}>Failed</option>
         </select>
       </td>
-      <td style="text-align:center;color:#86868b">${l.attempts||0}</td>
+      <td style="text-align:center;color:#9b9a93">${l.attempts||0}</td>
       <td>
         <div class="actions-cell">
           <button class="icon-btn" title="Call" onclick="callLead(${l.id})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6A19.79 19.79 0 012.12 4.11 2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg></button>
@@ -263,7 +275,7 @@ function renderLeads() {
 }
 
 function statusColor(s) {
-  return s==='new'?'#0071e3':s==='calling'?'#ff9f0a':s==='done'?'#34c759':'#ff3b30';
+  return s==='new'?'#ff9e2c':s==='calling'?'#ff9e2c':s==='done'?'#46c06f':'#ff5247';
 }
 
 function toggleAll(checked) { leads.forEach(l => { if(checked) selected.add(l.id); else selected.delete(l.id); }); renderLeads(); }
