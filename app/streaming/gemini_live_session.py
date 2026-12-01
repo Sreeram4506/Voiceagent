@@ -16,15 +16,38 @@ import numpy as np
 import websockets
 from scipy.signal import firwin, lfilter
 
+from app.streaming.echo_gate import frame_levels
 from app.streaming.protocol import clear_message
 from app.streaming.realtime_cost import GeminiUsage
-from app.streaming.realtime_session import _HEADERS_KW, END_OF_TURN_SILENCE_MS, GOODBYE_ASK, TOOLS, RealtimeSession
+from app.streaming.realtime_session import (
+    _HEADERS_KW, END_OF_TURN_SILENCE_MS, GOODBYE_ASK, TOOLS, RealtimeSession, is_goodbye,
+)
 
 GEMINI_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 GEMINI_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-GEMINI_VOICES = {"female": "Kore", "male": "Charon"}
+# Sulafat: picked by the owner on 2026-11-26 from all 30 Gemini voices; clearly female (~229 Hz) and among the
+# steadiest. Gacrux, the earlier pick, measures about 127 Hz and sounded like a man on the phone.
+GEMINI_VOICES = {"female": "Sulafat", "male": "Charon"}
 LANGUAGE_CODES = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN", "ta": "ta-IN", "kn": "kn-IN"}
-FUNCTIONS = [{"name": tool["name"], "description": tool["description"]} for tool in TOOLS]
+
+
+def _gemini_schema(schema: dict) -> dict:
+    """Gemini's function schema spells JSON types in capitals (OBJECT, STRING)."""
+    out = {**schema, "type": schema["type"].upper()}
+    if "properties" in schema:
+        out["properties"] = {key: _gemini_schema(value) for key, value in schema["properties"].items()}
+    return out
+
+
+def _function(tool: dict) -> dict:
+    function = {"name": tool["name"], "description": tool["description"]}
+    if tool["parameters"].get("properties"):
+        function["parameters"] = _gemini_schema(tool["parameters"])
+    return function
+
+
+FUNCTIONS = [_function(tool) for tool in TOOLS]
+CALLER_VOICE_LEVEL = 500.0  # frame RMS above line hiss (~50-200): the caller is talking
 HANG_UP_WAIT_SECONDS = 5.0  # how long to wait for the model to finish its goodbye after end_call
 
 
@@ -53,6 +76,8 @@ class GeminiLiveSession(RealtimeSession):
         self._log: list[list[str]] = []  # [role, text] in call order
         self._turn = 0
         self._turn_done = asyncio.Event()
+        self._turn_text = ""  # what the agent has said in the reply now being spoken
+        self._turn_cut_off = False  # the caller interrupted that reply
 
     @property
     def turns(self) -> list[tuple[str, str]]:
@@ -69,9 +94,21 @@ class GeminiLiveSession(RealtimeSession):
 
     async def on_audio(self, frame: bytes) -> None:
         self.frames_received += 1
+        if self.recorder:
+            self.recorder.caller(frame)
         if self.ended or self._ws is None or time.monotonic() < self._guard_until:
             return
-        audio = {"data": base64.b64encode(self._without_echo(frame)).decode(), "mimeType": "audio/pcm;rate=8000"}
+        blocked_before = self._echo_gate.blocked_frames
+        heard = self._without_echo(frame)
+        if self._echo_gate.blocked_frames > blocked_before:
+            # Only the agent's own voice coming back. Gemini bills every second of audio it is sent and
+            # re-bills it as context on each later reply, so silence here is not worth sending.
+            return
+        if heard and frame_levels(heard).max() >= CALLER_VOICE_LEVEL:
+            # Gemini sends the caller's words only after they stop, so without this the "are you still
+            # there?" check fires while they are mid-sentence.
+            self._quiet_since = time.monotonic()
+        audio = {"data": base64.b64encode(heard).decode(), "mimeType": "audio/pcm;rate=8000"}
         await self._send_json({"realtimeInput": {"audio": audio}})
 
     # ---- Gemini socket ---------------------------------------------------
@@ -149,7 +186,9 @@ class GeminiLiveSession(RealtimeSession):
         said = (content.get("outputTranscription") or {}).get("text")
         if said:
             self._add_text("agent", said)
+            self._turn_text += said
         if content.get("interrupted"):
+            self._turn_cut_off = True
             await self._barge_in()
         for part in (content.get("modelTurn") or {}).get("parts") or []:
             data = (part.get("inlineData") or {}).get("data")
@@ -160,7 +199,12 @@ class GeminiLiveSession(RealtimeSession):
             self._turn += 1
             self._responding = False
             self._turn_done.set()
-            if self._giving_up and self._spoke_since_caller and self._end_task is None:
+            # Gemini often says its goodbye but never calls end_call, which left callers on an open line.
+            # A person hangs up after their own goodbye, unless the caller cut in to say something more.
+            said_goodbye = is_goodbye(self._turn_text) and not self._turn_cut_off
+            self._turn_text, self._turn_cut_off = "", False
+            if (said_goodbye or (self._giving_up and self._spoke_since_caller)) and self._end_task is None:
+                print("[Gemini] agent said goodbye: hanging up once it has played")
                 self._end_task = asyncio.create_task(self._finish())
 
     def _add_text(self, role: str, text: str) -> None:
@@ -173,6 +217,8 @@ class GeminiLiveSession(RealtimeSession):
         if self._send is None or self._play_until <= time.monotonic():
             return
         self._play_until = time.monotonic()
+        if self.recorder:
+            self.recorder.cut_agent(self._play_until)
         with suppress(RuntimeError, OSError):
             await self._send(clear_message(self.stream_sid))
 
@@ -182,7 +228,10 @@ class GeminiLiveSession(RealtimeSession):
     async def _handle_calls(self, calls: list[dict]) -> None:
         names = [call.get("name", "") for call in calls]
         self.actions.extend(names)
-        print(f"[Gemini] tools: {names}")
+        for call in calls:
+            if call.get("name") == "book_appointment":
+                self.record_booking(call.get("args"))
+        print(f"[Gemini] tools: {names} booking={self._booking or '-'}")
         responses = [{"id": call.get("id"), "name": call.get("name"), "response": {"result": "ok"}} for call in calls]
         await self._send_json({"toolResponse": {"functionResponses": responses}})
         if "end_call" not in names or self._end_task is not None:

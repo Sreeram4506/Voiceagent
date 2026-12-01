@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from sqlalchemy import extract, func, text
 
 from app.db import SessionLocal
+from app.streaming.call_recorder import recording_url
 from app.models import (
     AIEmployee,
     ActivityLog,
@@ -43,6 +44,13 @@ _campaigns_paused: dict[int, bool] = {}  # tenant_id -> bool
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _utc_iso(moment: datetime | None) -> str | None:
+    """Appointment times are stored as UTC without a zone; say so, or the browser reads them as local time."""
+    if moment is None:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).isoformat()
 
 
 def _require_tid(request: Request) -> int:
@@ -151,6 +159,7 @@ def _serialize_call(db, c: Call, include_turns: bool = False) -> dict:
         "agent": emp.name if emp else "Suma",
         "sid": c.provider_call_id or f"CA-{c.id}",
         "summary": c.summary or "",
+        "recording": recording_url(c),
     }
     if include_turns:
         turns = db.query(CallTurn).filter_by(call_id=c.id).order_by(CallTurn.id).all()
@@ -271,7 +280,7 @@ def overview(request: Request):
                 "id": next_appt.id,
                 "name": next_appt.contact_name,
                 "phone": next_appt.phone,
-                "when": next_appt.scheduled_at.isoformat() if next_appt.scheduled_at else None,
+                "when": _utc_iso(next_appt.scheduled_at),
                 "notes": next_appt.notes,
             } if next_appt else None,
             "appointments_today": remaining_today,
@@ -941,15 +950,18 @@ def list_appointments(request: Request):
     tid = _require_tid(request)
     with SessionLocal() as db:
         rows = db.query(Appointment).filter(Appointment.tenant_id == tid).order_by(Appointment.scheduled_at.desc()).limit(500).all()
+        call_ids = {a.call_id for a in rows if a.call_id}
+        calls = {c.id: c for c in db.query(Call).filter(Call.id.in_(call_ids))} if call_ids else {}
         return [
             {
                 "id": a.id,
                 "name": a.contact_name,
                 "phone": a.phone,
-                "scheduled_at": a.scheduled_at.isoformat() if a.scheduled_at else None,
+                "scheduled_at": _utc_iso(a.scheduled_at),
                 "status": a.status.value,
                 "notes": a.notes,
                 "call_id": a.call_id,
+                "recording": recording_url(calls[a.call_id]) if a.call_id in calls else None,
             }
             for a in rows
         ]

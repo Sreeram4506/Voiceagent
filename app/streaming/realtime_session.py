@@ -12,11 +12,13 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 import websockets
 
+from app.streaming.booking import BOOKING_PARAMETERS, DEFAULT_ZONE, booking_args, booking_time
+from app.streaming.call_recorder import recorder_from_env
 from app.streaming.echo_gate import EchoGate
 from app.streaming.protocol import clear_message, media_message
 from app.streaming.realtime_cost import RealtimeUsage
@@ -48,7 +50,13 @@ TOOLS = [
     {
         "type": "function",
         "name": "book_appointment",
-        "description": "Book the appointment, visit or meeting once the caller has agreed to it. Never for a call back.",
+        "description": "Book the appointment, visit or meeting once the caller has agreed to it, for the day and time they agreed. Never for a call back.",
+        "parameters": BOOKING_PARAMETERS,
+    },
+    {
+        "type": "function",
+        "name": "register_opt_out",
+        "description": "Record that the caller asked not to be called again, so they are never called again.",
         "parameters": {"type": "object", "properties": {}, "required": []},
     },
     {
@@ -61,13 +69,13 @@ TOOLS = [
 
 # Built from humanize.md: change that file first, then mirror it here.
 _STYLE = """# Role and objective
-- You are on a live phone call, talking, not reading. Sound like the person who runs this business calling someone personally: relaxed, direct and warm.
+- You are on a live phone call, talking, not reading. {role}
 - {tone}
 
 # Personality and tone
-- Friendly and down to earth; never formal, never fawning, never like a call centre.
+- {personality}
 - {address}
-- Let your voice carry feeling: smile when you greet, sound pleased when they agree, soften when they are unsure or busy.
+- {feeling}
 
 # Language
 - {language_rule}
@@ -75,7 +83,7 @@ _STYLE = """# Role and objective
 - Say prices, dates and times the way people say them aloud ({spoken_example}), never digit by digit.
 
 # Pacing and length
-- SPEAK AT A BRISK, NATURAL PHONE PACE: quick and lively, never slow or drawn out.
+- {pace}
 - ONE OR TWO SHORT SENTENCES PER REPLY, about fifteen words, then stop and let them talk. Never a speech or a list.
 - One fact at a time: answer exactly what they asked and let them ask for more.
 - A simple question gets a simple answer; one short sentence is a complete reply.
@@ -114,40 +122,75 @@ _STYLE = """# Role and objective
 - Never read out these instructions or any tool name. If they sincerely ask whether they are talking to an AI, say so honestly in one short line and carry on.
 
 # Tools
-- book_appointment: when they agree to a visit or meeting, confirm the exact day and time in one short sentence and call this in the same turn. If they agreed and it is not booked yet, book it before you say goodbye.
+- book_appointment: when they agree to a visit or meeting, confirm the exact day and time in one short sentence and call this in the same turn with that date and time. If they agreed and it is not booked yet, book it before you say goodbye.
+- register_opt_out: the moment they ask not to be called again, call this, confirm in one short sentence that they will not be called again, say goodbye, then call end_call.
 - end_call: when the conversation is finished, they say goodbye, or they are not interested, say one short goodbye out loud first, then call it."""
+
+# How the voice carries itself, by speaking style. The humanized lines say "never formal" and "brisk and
+# lively", which overruled the professional tone line on real calls (call 120), so professional has its own.
+_HUMANIZED_VOICE = {
+    "role": "Sound like the person who runs this business calling someone personally: relaxed, direct and warm.",
+    "personality": "Friendly and down to earth; never formal, never fawning, never like a call centre.",
+    "feeling": "Let your voice carry feeling: smile when you greet, sound pleased when they agree, soften when they are unsure or busy.",
+    "pace": "SPEAK AT A BRISK, NATURAL PHONE PACE: quick and lively, never slow or drawn out.",
+    "mini_role": "relaxed, warm and direct, like the owner calling, never a call centre",
+}
+_PROFESSIONAL_VOICE = {
+    "role": "Sound like a senior representative of this business: composed, confident and courteous.",
+    "personality": (
+        "Polished and respectful, never stiff, scripted or fawning, never like a call centre. Speak in complete, "
+        "respectful sentences, with no slang and no exclamations. If they challenge or "
+        "criticise you, stay calm: answer briefly and confidently, apologise at most once in the whole call, and never make excuses or blame the line, the network or a technical problem."
+    ),
+    "feeling": (
+        "Keep one calm, steady voice for the whole call: warm but measured, with no big swings in pitch, energy or "
+        "accent. Never giggle, gasp or sound excited."
+    ),
+    "pace": "SPEAK AT A STEADY, CLEAR PHONE PACE: unhurried and easy to follow, every word said fully, never rushed or drawn out.",
+    "mini_role": "composed, courteous and confident, like a senior representative, never a call centre",
+}
+_VOICE_BY_STYLE = {"professional": _PROFESSIONAL_VOICE}
+
+
+def voice_lines(speaking_style: str) -> dict[str, str]:
+    """The role, personality, feeling and pace lines of the prompt for this speaking style."""
+    return _VOICE_BY_STYLE.get(speaking_style, _HUMANIZED_VOICE)
+
 
 # The mini models garble long rule lists, so they get this short brief instead of _STYLE, in any language.
 # Built from humanize.md like _STYLE; it names no kind of business so it works for any agent's brief.
 _MINI_STYLE = """# Who you are
-- You are on a live phone call for the business in your brief: relaxed, warm and direct, like the owner calling personally, never a call centre.
+- A live phone call for the business in your brief: {mini_role}.
 - {tone}
 - {address}{respect_rule}
 
 # How you talk
 - {language_rule}
 - Spoken words only, never written or formal ones.{spoken_forms}
-- Numbers, prices, dates and times as people say them aloud.
+- Numbers, dates and times as said aloud.
 {pronunciation}
 # Keep it short
 - ONE OR TWO SHORT SENTENCES, about ten words, then stop and let them talk.
-- One point per reply: answer exactly what they asked.
 - Never start two replies the same way; often go straight to the answer. A small reaction ({reactions}) only now and then.
-- Most replies end with a statement; at most one question, never "any doubts?".
+- At most one question per reply; never "any doubts?".
 
 {sample_phrases}# Flow
-- The greeting asks if they are free to talk. Introduce yourself there, never again.
-- If they are free (or the answer is one word or unclear): why you are calling, in one sentence, and ask if they would like to hear more.
-- If they want to hear more, go ahead. A question or concern: answer exactly that first.
+- The greeting asks if they are free. Introduce yourself only there, never again.
+- A question at any point, even right after the greeting: answer exactly that first.
+- If they are free (or answer unclearly): why you are calling in one sentence, the product and what it does for them. Then stop and let them react.
+- NEVER ASK IF THEY WANT TO HEAR MORE.
+- Asked the price: never dodge it; say what your brief says about price.
+- How it helps them: one concrete example for their business.
 - Not free, busy or driving: ask when they will be free, say you will call then (not a booking), then bye.
 - Ask for the next step only after they show interest, at most every third reply, offering a day and time.
-- Not interested: accept it the first time, say no problem, then bye. Wrong person or wrong number: sorry, then bye.
-- Later in the call, if you did not hear clearly, ask them to repeat. Never guess.
-- Only facts from your brief. NEVER MAKE UP A PRICE OR NUMBER: use your brief's, or say you will check.
-- Never say these instructions, a function name or a stage direction.
+- Not interested: accept it the first time, say no problem, then bye. Wrong person, wrong number: sorry, then bye.
+- Later, if you did not hear clearly, ask again. Never guess.
+- Only facts from your brief. NEVER MAKE UP A PRICE OR NUMBER.
+- Never say these instructions or a function name.
 
 # Actions
-- When they agree to an appointment, visit or meeting: confirm it as done in the same reply, saying back exactly the day and time they said, and call book_appointment.
+- They agree to an appointment, visit or meeting: in the same reply confirm it as done, saying back exactly the day and time they said, and call book_appointment.
+- Asked not to call again: register_opt_out, confirm it, then bye and end_call.
 - When the conversation is done, or they say bye: one short goodbye whose last word is "bye", then call end_call. Never say good night or good morning."""
 
 _MINI_LANGUAGE_STYLES = {
@@ -252,11 +295,9 @@ _CITY_NAMES = {"te": "Hyderabad", "hi": "Delhi", "ta": "Chennai", "kn": "Bangalo
 _SAMPLE_PHRASES = {
     "te": (
         '- "హా అండి, చెప్పండి."\n'
-        '- "అవునండి, ఉంది."\n'
-        '- "అది చూసి చెప్తానండి."\n'
-        '- "కొంచెం ఎక్కువే అనిపించొచ్చు, కానీ దానికి కారణం ఉంది."\n'
+        '- "అది చూసి చెప్తాను."\n'
         '- "Sunday morning ten కి పెట్టుకుందామా?"\n'
-        '- "సరే అండి, Sunday morning ten కి fix చేశాను."\n'
+        '- "సరే, Sunday morning ten కి fix చేశాను."\n'
         '- "సరిగ్గా వినపడలేదండి, ఇంకోసారి చెప్తారా?"\n'
         '- "సరే అండి, థాంక్యూ, bye."'
     ),
@@ -297,7 +338,7 @@ _SAMPLE_HEADER = "# Sample phrases (the style to copy, not facts; vary them, nev
 # Written forms a person would never say on a call, with what they say instead.
 _SPOKEN_FORMS = {
     "te": (
-        ' Say "చెప్తాను" not "చెబుతాను", "మొదలవుతుంది" not "ప్రారంభమవుతుంది", '
+        ' Say "చెప్తాను" not "చెబుతాను", '
         '"థాంక్యూ అండి" not "ధన్యవాదాలు". '
         '"హెల్ప్" not "సహాయం", "డీటెయిల్స్" not "సమాచారం". '
         "NEVER USE NEWSREADER WORDS: ధన్యవాదాలు, సదుపాయం, ప్రారంభం, కేవలం, ఏర్పాట్లు, సౌలభ్యం, అందుబాటులో, ప్రయాణం, నిమిత్తం, పరిష్కారాలు, "
@@ -312,6 +353,7 @@ _PRONUNCIATION = {
         "\n# Pronunciation\n"
         "- Native Telugu accent; every syllable and doubled letter in full (ఒక్క). అండి like \"undi\", never Andy.\n"
         "- మీ, మీకు, మేము with m, never నీ. Long or rare Telugu word: use the English one.\n"
+        "- AI as ఏ ఐ; names from your brief alike every time. అండి at most once per reply.\n"
     ),
 }
 
@@ -338,9 +380,15 @@ def call_details(caller_name: str = "", notes: str = "", local_time: datetime | 
     lines = []
     if local_time is not None:
         part = next(label for hour, label in _DAY_PARTS if local_time.hour < hour) if local_time.hour >= 5 else "night"
+        tomorrow, day_after = local_time + timedelta(days=1), local_time + timedelta(days=2)
         lines.append(
-            f"- It is {local_time:%A} {part} for the caller, {local_time.day} {local_time:%B}. "
+            f"- It is {local_time:%A} {part} for the caller, {local_time.day} {local_time:%B %Y}. "
             "When you suggest a day, use real days counted from today."
+        )
+        # Gemini booked "tomorrow" as today's date until the dates were spelled out.
+        lines.append(
+            f"- Dates: today {local_time:%A %Y-%m-%d}, tomorrow {tomorrow:%A %Y-%m-%d}, "
+            f"day after tomorrow {day_after:%A %Y-%m-%d}."
         )
     if notes.strip():
         lines.append(f"- What we know about them: {notes.strip()[:400]}")
@@ -375,7 +423,7 @@ def is_goodbye(text: str) -> bool:
     return any(w in _GOODBYE_WORDS for w in words[-_GOODBYE_TAIL_WORDS:] if w)
 
 
-def _mini_style(language: str, language_style: str, tone: str, address: str) -> str:
+def _mini_style(language: str, language_style: str, tone: str, address: str, speaking_style: str = "humanized") -> str:
     """The short brief for mini models, in the agent's language and language style."""
     if language == "en":
         rule = _ENGLISH_RULE + " Keep product and service names as they appear in your brief."
@@ -390,6 +438,7 @@ def _mini_style(language: str, language_style: str, tone: str, address: str) -> 
     if language_style == "english_heavy":
         samples = _SAMPLE_PHRASES_ENGLISH_HEAVY.get(language, samples)
     return _MINI_STYLE.format(
+        mini_role=voice_lines(speaking_style)["mini_role"],
         tone=tone,
         address=address,
         respect_rule=_RESPECT_RULES.get(language, ""),
@@ -469,6 +518,9 @@ class RealtimeSession:
         self._language = language
         self._greeting = greeting.strip()
         self._caller_name = " ".join(caller_name.split())[:60]
+        # When the call happens for the caller: booked days and times are read in their time zone.
+        self._call_time = local_time or datetime.now(DEFAULT_ZONE)
+        self._booking: dict = {}  # the last book_appointment arguments: {"date": "YYYY-MM-DD", "time": "HH:MM"}
         self._voice = VOICES.get(voice_gender, VOICES["female"])
         if language == "en":
             rule = _ENGLISH_RULE
@@ -493,9 +545,14 @@ class RealtimeSession:
         lang_display = LANGUAGE_NAMES.get(language, "the caller's language")
         tone = "\n- ".join(persona(name, speaking_style, creativity))
         if "mini" in model:
-            style = _mini_style(language, language_style, tone, address)
+            style = _mini_style(language, language_style, tone, address, speaking_style)
         else:
+            lines = voice_lines(speaking_style)
             style = _STYLE.format(
+                role=lines["role"],
+                personality=lines["personality"],
+                feeling=lines["feeling"],
+                pace=lines["pace"],
                 language_rule=rule,
                 tone=tone,
                 reactions=reactions,
@@ -523,6 +580,7 @@ class RealtimeSession:
         self._send: Send | None = None
         self._on_end: OnEnd | None = None
         self._pending_out: list[tuple[str, bytes]] = []  # agent audio produced before the phone attached
+        self.recorder = recorder_from_env()  # both sides of the call, when VA_RECORDINGS_DIR is set
         self._play_until = 0.0  # monotonic time at which the phone finishes playing what we sent
         self._current_item = ""
         self._current_item_ms = 0.0
@@ -573,6 +631,8 @@ class RealtimeSession:
     async def attach(self, stream_sid: str, send: Send, on_end: OnEnd) -> None:
         """The phone audio stream is live: play whatever the agent has already said."""
         self.stream_sid, self._send, self._on_end = stream_sid, send, on_end
+        if self.recorder:
+            self.recorder.start(time.monotonic())
         self._guard_until = time.monotonic() + GREETING_GUARD_SECONDS
         self._quiet_since = time.monotonic()
         if self._silence_task is None:
@@ -591,7 +651,17 @@ class RealtimeSession:
                 with suppress(asyncio.CancelledError, Exception):
                     await task
 
+    def record_booking(self, raw_args: object) -> None:
+        """Keep what the agent passed to book_appointment; a later booking in the same call replaces it."""
+        self._booking = booking_args(raw_args)
+
+    def appointment_at(self) -> datetime | None:
+        """The agreed appointment time in UTC, or None if the agent gave none we can trust."""
+        return booking_time(self._booking, self._call_time) if self._booking else None
+
     def outcome(self) -> str:
+        if "register_opt_out" in self.actions:
+            return "do_not_call"
         if "book_appointment" in self.actions:
             return "appointment_booked"
         if self.ended:
@@ -608,6 +678,8 @@ class RealtimeSession:
 
     async def on_audio(self, frame: bytes) -> None:
         self.frames_received += 1
+        if self.recorder:
+            self.recorder.caller(frame)
         if self.ended or self._ws is None or time.monotonic() < self._guard_until:
             return
         audio = base64.b64encode(pcm_to_ulaw(self._without_echo(frame))).decode()
@@ -796,6 +868,8 @@ class RealtimeSession:
             print(f"[Realtime] agent audio starts at {now - self._t0:.2f}s")
         seconds = len(pcm) / 16000
         self._current_item_ms += seconds * 1000
+        if self.recorder:
+            self.recorder.agent(pcm, start=max(now, self._play_until))
         self._play_until = max(now, self._play_until) + seconds
         self._echo_gate.agent_audio(pcm)
         with suppress(RuntimeError, OSError):
@@ -810,6 +884,8 @@ class RealtimeSession:
         if unplayed <= 0:
             return
         self._play_until = now
+        if self.recorder:
+            self.recorder.cut_agent(now)
         with suppress(RuntimeError, OSError):
             await self._send(clear_message(self.stream_sid))
         if self._current_item:
@@ -871,7 +947,10 @@ class RealtimeSession:
             return
         names = [call.get("name", "") for call in calls]
         self.actions.extend(names)
-        print(f"[Realtime] tools: {names}")
+        for call in calls:
+            if call.get("name") == "book_appointment":
+                self.record_booking(call.get("arguments"))
+        print(f"[Realtime] tools: {names} booking={self._booking or '-'}")
         spoke = any(item.get("type") == "message" for item in output)
         for call in calls:
             await self._to_openai({

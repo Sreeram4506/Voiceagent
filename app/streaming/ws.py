@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import AIEmployee, Call, CallStatus, CallTurn, Lead
 from app.services.call_engine import CallResult, finalize_call
+from app.streaming.call_recorder import save_recording
 from app.streaming import factory
 from app.streaming.audio import FRAME_MS
 from app.streaming.gemini_live_session import GEMINI_MODEL, GeminiLiveSession
@@ -201,7 +202,8 @@ def prepare_call(call_id: int) -> None:
                 raw = base64.b64decode(audio["data"])
                 pcm = await asyncio.to_thread(_to_pcm_8k, raw, audio.get("content_type", "audio/mpeg"))
                 print(f"[WS] prepared recorded audio: {len(pcm)} bytes PCM")
-                return {"type": "recorded", "pcm": pcm, "filename": audio.get("filename", "greeting.mp3")}
+                return {"type": "recorded", "pcm": pcm, "filename": audio.get("filename", "greeting.mp3"),
+                        "language": ctx.employee.language}
             return None
         realtime = _start_realtime(ctx)
         if realtime is not None or ctx is None or ctx.mode == "broadcast":
@@ -257,6 +259,10 @@ async def media_stream(websocket: WebSocket, call_id: int, token: str = ""):
                 session = await _open_session(call_id, event.stream_sid or "", websocket)
             elif event.kind == "media" and session is not None and event.audio:
                 await session.on_audio(event.audio)
+            elif event.kind == "dtmf":
+                print(f"[WS] keypress {event.digit!r}: {event.raw}")
+                if session is not None and hasattr(session, "on_dtmf"):
+                    await session.on_dtmf(event.digit)
             elif event.kind == "stop":
                 break
     except (WebSocketDisconnect, RuntimeError):
@@ -290,6 +296,7 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
         session = RecordedAudioSession(
             pcm=result["pcm"],
             filename=result["filename"],
+            language=result.get("language", "te"),
             stream_sid=stream_sid,
             send=send,
             on_end=end,
@@ -319,6 +326,7 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
                     audio_b64=audio["data"],
                     content_type=audio.get("content_type", "audio/mpeg"),
                     filename=audio.get("filename", "greeting.mp3"),
+                    language=ctx.employee.language,
                     stream_sid=stream_sid,
                     send=send,
                     on_end=end,
@@ -346,6 +354,18 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
     return session
 
 
+def _save_recording(call: Call, session) -> None:
+    """Write the call's audio next to its transcript; a failed write must not lose the rest of the call."""
+    try:
+        name = save_recording(call.id, getattr(session, "recorder", None))
+    except OSError as error:
+        print(f"[Recording] call {call.id}: could not save the recording: {error}")
+        return
+    if name:
+        call.recording_file = name
+        print(f"[Recording] call {call.id}: saved {name}")
+
+
 def _persist(call_id: int, session: StreamSession | RealtimeSession | RecordedAudioSession | None) -> None:
     """Write transcript, outcome, billing, and conversation memory once the stream closes."""
     if session is not None and session.persisted:
@@ -369,10 +389,13 @@ def _persist(call_id: int, session: StreamSession | RealtimeSession | RecordedAu
             print(f"[Cost] call {call_id} {session.usage_report()}")
             cost = session.cost_usd()
             if cost is not None:
-                summary += f"; OpenAI ${cost:.4f}"
-        result = CallResult(outcome=session.outcome(), summary=summary, actions=session.actions)
+                provider = "Gemini" if isinstance(session, GeminiLiveSession) else "OpenAI"
+                summary += f"; {provider} ${cost:.4f}"
+        appointment_at = session.appointment_at() if isinstance(session, RealtimeSession) else None
+        result = CallResult(outcome=session.outcome(), summary=summary, actions=session.actions, appointment_at=appointment_at)
         connected_seconds = session.frames_received * FRAME_MS // 1000
         finalize_call(db, call, employee, lead, result, connected_seconds=connected_seconds, now=datetime.utcnow())
+        _save_recording(call, session)
         db.commit()
         if session is not None:
             session.persisted = True

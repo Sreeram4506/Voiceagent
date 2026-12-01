@@ -6,10 +6,11 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, FileResponse, RedirectResponse
 
 from app.db import SessionLocal
+from app.streaming.call_recorder import recording_path, recording_url
 from app.models import AIEmployee, Call, CallDirection, CallStatus, CallTurn, ContactList, Lead, LeadStatus
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -154,8 +155,31 @@ def list_calls(request: Request):
                 "duration": c.billed_seconds,
                 "started": c.started_at.isoformat() if c.started_at else None,
                 "turns": [{"role": t.role, "text": t.text} for t in turns],
+                "recording": recording_url(c),
             })
         return result
+
+
+@router.get("/api/calls/{call_id}/recording")
+def call_recording(request: Request, call_id: int, token: str = ""):
+    """The call's audio. Opens with the agent's report share token, or a signed-in user of the same tenant."""
+    import hmac
+
+    from app.report import report_token
+
+    with SessionLocal() as db:
+        call = db.get(Call, call_id)
+        if call is None:
+            raise HTTPException(status_code=404, detail="No recording for this call")
+        if token:
+            if not hmac.compare_digest(token, report_token(call.employee_id)):
+                raise HTTPException(status_code=403, detail="This recording link is not valid")
+        elif call.tenant_id != _require_tid(request):
+            raise HTTPException(status_code=404, detail="No recording for this call")
+        path = recording_path(call.recording_file)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No recording for this call")
+    return FileResponse(path, media_type="audio/wav", filename=f"call_{call_id}.wav")
 
 
 @router.post("/api/add_lead")
@@ -871,3 +895,45 @@ async def test_voice(payload: dict):
         return {"error": "Synthesis failed. Check model status."}
 
     return FileResponse(tmp_path, media_type="audio/wav", filename="test_output.wav")
+
+
+# ── Client-facing per-agent report ──────────────────────────────────────
+
+@router.get("/report", response_class=HTMLResponse)
+def agent_report_page():
+    """The shareable client dashboard shell; it fetches its data from the report API with the share token."""
+    from pathlib import Path
+    return HTMLResponse((Path(__file__).parent / "agent_report.html").read_text(encoding="utf-8"))
+
+
+@router.get("/api/agents/{employee_id}/report")
+def agent_report_data(request: Request, employee_id: int, token: str = ""):
+    """An agent's details and every call's yes/no outcome. Open with a valid share `token`, or signed in."""
+    import hmac
+
+    from app.report import build_report, report_token
+
+    with SessionLocal() as db:
+        employee = db.get(AIEmployee, employee_id)
+        if employee is None:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if token:
+            if not hmac.compare_digest(token, report_token(employee_id)):
+                raise HTTPException(status_code=403, detail="This report link is not valid")
+        elif employee.tenant_id != _require_tid(request):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return build_report(db, employee)
+
+
+@router.get("/api/agents/{employee_id}/share")
+def agent_report_share(request: Request, employee_id: int):
+    """The shareable report link for this agent (signed-in owners only)."""
+    from app.report import report_token
+
+    tid = _require_tid(request)
+    with SessionLocal() as db:
+        employee = db.get(AIEmployee, employee_id)
+        if employee is None or employee.tenant_id != tid:
+            raise HTTPException(status_code=404, detail="Agent not found")
+    token = report_token(employee_id)
+    return {"token": token, "path": f"/dashboard/report?agent={employee_id}&token={token}"}
