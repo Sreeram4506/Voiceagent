@@ -367,6 +367,28 @@ def get_campaign(request: Request, campaign_id: int):
         return _serialize_campaign(db, c, tid)
 
 
+@ops.get("/api/campaigns/{campaign_id}/share")
+def campaign_share_link(request: Request, campaign_id: int):
+    tid = _require_tid(request)
+    with SessionLocal() as db:
+        c = db.query(Campaign).filter(Campaign.id == campaign_id, Campaign.tenant_id == tid).first()
+        if not c:
+            return {"error": "Campaign not found"}
+        from app.report import share_link
+        return {"name": c.name, **share_link("c", tid, c.id)}
+
+
+@ops.get("/api/employees/{employee_id}/share")
+def employee_share_link(request: Request, employee_id: int):
+    tid = _require_tid(request)
+    with SessionLocal() as db:
+        emp = db.query(AIEmployee).filter(AIEmployee.id == employee_id, AIEmployee.tenant_id == tid).first()
+        if not emp:
+            return {"error": "Agent not found"}
+        from app.report import share_link
+        return {"name": emp.name, **share_link("a", tid, emp.id)}
+
+
 @ops.patch("/api/campaigns/{campaign_id}")
 def patch_campaign(request: Request, campaign_id: int, payload: dict):
     tid = _require_tid(request)

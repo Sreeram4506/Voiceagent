@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SUMA AI — Shared Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,:after,:before{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --console-0:#0b0b0d;--console-1:#111113;--console-2:#161619;--well:#0e0e10;
+  --rule:#26262c;--rule-2:#34343c;--ink:#ebeae6;--ink-2:#9b9a93;--ink-3:#6d6c66;
+  --signal:#ff9e2c;--signal-ink:#1a1206;--good:#46c06f;--bad:#ff5247;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--sans:'Archivo',system-ui,sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+html{color-scheme:dark}
+body{font-family:var(--sans);background:var(--console-0);color:var(--ink);min-height:100svh;-webkit-font-smoothing:antialiased}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 7px),radial-gradient(130% 90% at 82% 4%,rgba(255,158,44,.05) 0%,transparent 48%);mask:radial-gradient(130% 100% at 50% 30%,#000 55%,transparent 100%);-webkit-mask:radial-gradient(130% 100% at 50% 30%,#000 55%,transparent 100%)}
+::selection{background:var(--signal);color:var(--signal-ink)}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+*{caret-color:var(--signal)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:var(--console-0)}
+::-webkit-scrollbar-thumb{background:var(--rule-2);border:2px solid var(--console-0)}
+*{scrollbar-width:thin;scrollbar-color:var(--rule-2) var(--console-0)}
+
+.wrap{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:28px 20px 60px}
+.mark{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--rule-2);background:var(--well);color:var(--signal)}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.brand .name{font-weight:800;font-size:15px;letter-spacing:.14em}
+.brand .sub{font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;color:var(--ink-3);text-transform:uppercase;margin-top:3px}
+.lamp{margin-left:auto;display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:var(--ink-2);text-transform:uppercase}
+.lamp .dot{width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#b6f0c9 0%,var(--good) 55%,#1f6b38 100%)}
+
+/* passcode gate */
+.gate{max-width:360px;margin:8vh auto 0;border:1px solid var(--rule-2);background:linear-gradient(180deg,var(--console-1),#0e0e10)}
+.gate .bar{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid var(--rule);background:var(--console-2)}
+.gate .body{padding:26px 22px 22px}
+.gate h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.gate p{color:var(--ink-2);font-size:12.5px;margin-top:6px}
+.code{margin-top:20px;display:flex;gap:10px;justify-content:center}
+.code input{width:46px;height:56px;text-align:center;font-family:var(--mono);font-size:22px;color:var(--ink);background:var(--well);border:1px solid var(--rule);outline:none;caret-color:var(--signal)}
+.code input:focus{border-color:var(--rule-2);box-shadow:inset 0 -2px 0 var(--signal)}
+.key{margin-top:20px;width:100%;height:46px;display:flex;align-items:center;justify-content:center;gap:9px;background:var(--signal);color:var(--signal-ink);border:1px solid #ffb257;font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;transition:filter .14s var(--ease)}
+.key:hover{filter:brightness(1.07)}
+.key:disabled{filter:saturate(.5) brightness(.8);cursor:not-allowed}
+.err{display:none;margin-top:14px;align-items:center;gap:9px;padding:10px 12px;border:1px solid rgba(255,82,71,.4);border-left:2px solid var(--bad);background:rgba(255,82,71,.08);color:#ff8a82;font-size:12px}
+.err.on{display:flex}
+
+/* report */
+.report{display:none}
+.report.on{display:block}
+.title-row{border-bottom:1px solid var(--rule-2);padding-bottom:16px;margin-bottom:22px}
+.eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.title-row h1{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-top:6px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tag{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);border:1px solid var(--rule-2);background:var(--console-2);padding:4px 9px}
+.tag.live{color:var(--good);border-color:rgba(70,192,111,.4);background:rgba(70,192,111,.08)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
+@media(min-width:640px){.grid{grid-template-columns:repeat(4,1fr)}}
+.cell{background:var(--console-1);padding:16px 16px 14px}
+.cell .n{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cell .n.sig{color:var(--signal)}.cell .n.good{color:var(--good)}
+.cell .l{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-top:7px}
+.cell .s{font-size:11px;color:var(--ink-2);margin-top:3px}
+.panel{margin-top:22px;border:1px solid var(--rule)}
+.panel .ph{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);padding:11px 16px;border-bottom:1px solid var(--rule);background:var(--console-2)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:11px 16px;border-bottom:1px solid var(--rule);font-size:13px}
+.row:last-child{border-bottom:none}
+.row .ol{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.row .ov{display:flex;align-items:center;gap:10px}
+.bar{width:120px;height:6px;background:var(--well);border:1px solid var(--rule)}
+.bar i{display:block;height:100%;background:var(--signal)}
+.row .ov b{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.foot{margin-top:26px;font-family:var(--mono);font-size:10px;letter-spacing:.04em;color:var(--ink-3);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.foot svg{vertical-align:-2px}
+</style>
+</head>
+<body>
+<!-- DIRECTION CONTRACT — seed 40fd7a26 (mode: operate): matte console black, 1px hairlines, zero-radius chrome, Archivo + JetBrains Mono, ONE sodium-amber signal; aggregate-only, login-free shared report (token + passcode), NO per-lead PII. -->
+<div class="wrap">
+  <header class="head">
+    <span class="mark" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="1" y="10" width="3" height="7" fill="currentColor"/><rect x="5.5" y="6" width="3" height="11" fill="currentColor"/><rect x="10" y="2.5" width="3" height="14.5" fill="currentColor"/><rect x="14.5" y="7.5" width="3" height="9.5" fill="currentColor" opacity=".5"/></svg>
+    </span>
+    <span class="brand"><span class="name">SUMA AI</span><span class="sub">Shared Report</span></span>
+    <span class="lamp"><span class="dot"></span><span>Read-only</span></span>
+  </header>
+
+  <!-- passcode gate -->
+  <section class="gate" id="gate">
+    <div class="bar"><span class="eyebrow">Protected report</span></div>
+    <div class="body">
+      <h1>Enter passcode</h1>
+      <p>This link is read-only. Enter the 4-digit passcode you were given to view the summary.</p>
+      <div class="code" id="code">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="digit 1"/>
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="digit 2"/>
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="digit 3"/>
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="digit 4"/>
+      </div>
+      <button class="key" id="unlock">View report</button>
+      <div class="err" id="err">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 6v5"/><circle cx="10" cy="14" r=".6" fill="currentColor"/><path d="M10 2l8 14H2L10 2Z"/></svg>
+        <span id="errmsg">Invalid link or passcode.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- report -->
+  <section class="report" id="report">
+    <div class="title-row">
+      <div class="eyebrow" id="rKind">Campaign report</div>
+      <h1 id="rTitle">—</h1>
+      <div class="meta" id="rMeta"></div>
+    </div>
+    <div class="grid" id="rGrid"></div>
+    <div class="panel" id="rOutcomes" style="display:none">
+      <div class="ph">Call outcomes</div>
+      <div id="rOutcomeRows"></div>
+    </div>
+    <div class="foot">
+      <span id="rCode">—</span>
+      <span>Aggregate summary · no contact details shown</span>
+    </div>
+  </section>
+</div>
+
+<script>
+const parts = location.pathname.split('/').filter(Boolean); // ['report','c','<token>']
+const KIND = parts[1] || 'c';
+const TOKEN = parts[2] || '';
+const inputs = [...document.querySelectorAll('#code input')];
+const errBox = document.getElementById('err');
+const errMsg = document.getElementById('errmsg');
+const unlock = document.getElementById('unlock');
+
+inputs.forEach((el, i) => {
+  el.addEventListener('input', () => {
+    el.value = el.value.replace(/\D/g, '').slice(0, 1);
+    if (el.value && i < inputs.length - 1) inputs[i + 1].focus();
+    if (inputs.every(x => x.value)) submit();
+  });
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && !el.value && i > 0) inputs[i - 1].focus();
+    if (e.key === 'Enter') submit();
+  });
+});
+inputs[0].focus();
+unlock.addEventListener('click', submit);
+
+function fmtDur(s){ s = Number(s||0); const m = Math.floor(s/60); return m ? `${m}m ${s%60}s` : `${s}s`; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function prettyOutcome(k){ return String(k).replace(/_/g,' ').replace(/\b\w/g, m=>m.toUpperCase()); }
+
+async function submit(){
+  const passcode = inputs.map(x => x.value).join('');
+  if (passcode.length !== 4) return;
+  errBox.classList.remove('on');
+  unlock.disabled = true;
+  try {
+    const res = await fetch(`/report/api/${KIND}/${TOKEN}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ passcode }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      errMsg.textContent = d.error || 'Invalid link or passcode.';
+      errBox.classList.add('on');
+      inputs.forEach(x => x.value = ''); inputs[0].focus();
+      return;
+    }
+    render(await res.json());
+  } catch (e) {
+    errMsg.textContent = 'Network error. Please try again.';
+    errBox.classList.add('on');
+  } finally {
+    unlock.disabled = false;
+  }
+}
+
+function render(d){
+  document.getElementById('gate').style.display = 'none';
+  const rep = document.getElementById('report'); rep.classList.add('on');
+  document.getElementById('rKind').textContent = d.kind === 'agent' ? 'Agent report' : 'Campaign report';
+  document.getElementById('rTitle').textContent = d.title || '—';
+  document.getElementById('rCode').textContent = d.code || '';
+  document.title = `SUMA AI — ${d.title || 'Report'}`;
+
+  const meta = [];
+  if (d.status) meta.push(`<span class="tag ${d.status==='running'||d.status==='active'?'live':''}">${esc(d.status)}</span>`);
+  if (d.language) meta.push(`<span class="tag">${esc(String(d.language).toUpperCase())}</span>`);
+  if (d.agent && d.kind === 'campaign') meta.push(`<span class="tag">Agent · ${esc(d.agent)}</span>`);
+  if (d.objective) meta.push(`<span class="tag">${esc(d.objective)}</span>`);
+  document.getElementById('rMeta').innerHTML = meta.join('');
+
+  const k = d.kpis || {};
+  const cells = [];
+  if (k.contacts != null) cells.push({n:k.contacts, l:'Contacts', s:`${k.progress||0}% processed`});
+  cells.push({n:k.calls_placed||0, l:'Calls placed', s:'Total outbound'});
+  cells.push({n:k.answered||0, l:'Answered', s:`${k.answer_rate||0}% answer rate`, cls:'good'});
+  cells.push({n:k.booked||0, l:'Booked', s:`${k.conversion||0}% conversion`, cls:'sig'});
+  cells.push({n:fmtDur(k.talk_seconds), l:'Talk time', s:`avg ${fmtDur(k.avg_seconds)}`});
+  if (d.cost) cells.push({n:`₹${Number(d.cost.amount).toFixed(2)}`, l:'Est. cost', s:'approx · telephony'});
+  document.getElementById('rGrid').innerHTML = cells.map(c =>
+    `<div class="cell"><div class="n ${c.cls||''}">${c.n}</div><div class="l">${c.l}</div><div class="s">${c.s||''}</div></div>`
+  ).join('');
+
+  const outcomes = d.outcomes || {};
+  const entries = Object.entries(outcomes).sort((a,b)=>b[1]-a[1]);
+  if (entries.length){
+    const max = Math.max(...entries.map(e=>e[1]), 1);
+    document.getElementById('rOutcomes').style.display = 'block';
+    document.getElementById('rOutcomeRows').innerHTML = entries.map(([name,n]) =>
+      `<div class="row"><span class="ol">${esc(prettyOutcome(name))}</span><span class="ov"><span class="bar"><i style="width:${Math.round((n/max)*100)}%"></i></span><b>${n}</b></span></div>`
+    ).join('');
+  }
+}
+</script>
+</body>
+</html>

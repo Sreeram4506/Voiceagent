@@ -583,6 +583,52 @@ function showModal(html) {
 function hideModal() { $('modal').classList.add('hidden'); $('modal').innerHTML = ''; }
 
 // ═══════════════════════════════════════════════════════════
+// SHARE REPORT LINKS (login-free, token + 4-digit passcode, aggregate-only)
+// ═══════════════════════════════════════════════════════════
+async function shareLink(kind, id) {
+  const ep = kind === 'c' ? `/api/campaigns/${id}/share` : `/api/employees/${id}/share`;
+  const d = await api(ep);
+  if (!d || d.error) { toast(d && d.error || 'Could not create link', false); return; }
+  const full = d.url && /^https?:/.test(d.url) ? d.url : (location.origin + d.path);
+  showModal(`
+    <div class="bg-panel border border-rule-2 w-[min(92vw,460px)] shadow-modal">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-rule bg-[#0e0e10]">
+        <span class="font-mono text-[10px] tracking-[0.18em] uppercase text-ink-3">Share ${kind === 'c' ? 'Campaign' : 'Agent'} Report</span>
+        <button onclick="hideModal()" class="text-ink-3 hover:text-ink"><span class="material-symbols-outlined icon-sm">close</span></button>
+      </div>
+      <div class="p-4 space-y-4">
+        <div>
+          <div class="text-[13px] font-semibold truncate">${esc(d.name || '')}</div>
+          <p class="text-[11.5px] text-on-surface-variant mt-1">Read-only. Anyone with the link <b class="text-ink">and</b> the passcode sees aggregate stats only — no names, numbers or transcripts.</p>
+        </div>
+        <div>
+          <div class="font-mono text-[9.5px] tracking-[0.16em] uppercase text-ink-3 mb-1">Link</div>
+          <div class="flex gap-2">
+            <input id="shareUrl" class="input font-mono text-[11px]" readonly value="${esc(full)}"/>
+            <button onclick="copyShare('shareUrl','Link copied')" class="btn-secondary text-[11px] px-3 whitespace-nowrap">Copy</button>
+          </div>
+        </div>
+        <div>
+          <div class="font-mono text-[9.5px] tracking-[0.16em] uppercase text-ink-3 mb-1">Passcode</div>
+          <div class="flex gap-2">
+            <input id="sharePass" class="input font-mono text-[18px] tracking-[0.4em] text-center" readonly value="${esc(d.passcode)}"/>
+            <button onclick="copyShare('sharePass','Passcode copied')" class="btn-secondary text-[11px] px-3 whitespace-nowrap">Copy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+}
+function copyShare(id, msg) {
+  const el = $(id); if (!el) return;
+  el.select(); el.setSelectionRange(0, 999);
+  const done = () => toast(msg);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(el.value).then(done).catch(() => { try { document.execCommand('copy'); done(); } catch (e) {} });
+  } else { try { document.execCommand('copy'); done(); } catch (e) {} }
+}
+
+// ═══════════════════════════════════════════════════════════
 // DASHBOARD (Screen 1)
 // ═══════════════════════════════════════════════════════════
 async function renderDashboard() {
@@ -873,6 +919,7 @@ async function renderAllCampaigns() {
               <td class="text-on-surface-variant">${fmtDate(c.created_at)}</td>
               <td>
                 <div class="flex gap-1">
+                  <button onclick="shareLink('c',${c.id})" class="btn-ghost text-[11px] px-2 py-1" title="Share report link"><span class="material-symbols-outlined icon-sm">send</span></button>
                   ${c.status==='running'
                     ? `<button onclick="pauseCampaign(${c.id})" class="btn-ghost text-[11px] px-2 py-1">Pause</button>`
                     : c.status==='draft'
@@ -2625,6 +2672,9 @@ async function renderEmployees() {
                   </div>
                 </div>
                 <div class="flex items-center gap-2">
+                  <button onclick="shareLink('a',${emp.id})" class="w-8 h-8 rounded-lg border border-surface-container-high hover:border-primary hover:bg-primary-container flex items-center justify-center transition-all" title="Share report link">
+                    <span class="material-symbols-outlined text-[16px] text-on-surface-variant hover:text-primary">send</span>
+                  </button>
                   <button onclick="editEmployee(${emp.id})" class="w-8 h-8 rounded-lg border border-surface-container-high hover:border-primary hover:bg-primary-container flex items-center justify-center transition-all" title="Edit Agent">
                     <span class="material-symbols-outlined text-[16px] text-on-surface-variant hover:text-primary">edit</span>
                   </button>
