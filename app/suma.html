@@ -1243,6 +1243,7 @@ async function _wizardSubmit() {
   }
   _wizard = {step:1,data:{name:'',objective:'Appointment Booking',language:'te',region:'',greeting:'',objections:[{trigger:'',response:''}],concurrency:40,window_start:'09:30',window_end:'18:30',max_retries:3,retry_interval_hours:2,contact_list_id:null,employee_id:null,apply_to_leads:true}};
   go('all-campaigns');
+  if (r.id) await shareLink('c', r.id);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -2118,6 +2119,7 @@ async function _loadLiveCalls() {
                   <button onclick="forceEndCall(${selected.id})" class="btn-ghost text-[12px] text-bad border-red-200"><span class="material-symbols-outlined icon-sm">call_end</span> End</button>
                   <button onclick="markBooked(${selected.id})" class="btn-secondary text-[12px]"><span class="material-symbols-outlined icon-sm">calendar_month</span> Book</button>
                   <button onclick="transferCall(${selected.id})" class="btn-ghost text-[12px]"><span class="material-symbols-outlined icon-sm">transfer_within_a_station</span> Transfer</button>
+                  ${selected.employee_id ? `<button onclick="shareLink('a',${selected.employee_id})" class="btn-ghost text-[12px]" title="Share agent report"><span class="material-symbols-outlined icon-sm">send</span> Share</button>` : ''}
                 </div>
               </div>
             </div>
