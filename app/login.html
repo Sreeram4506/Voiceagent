@@ -5,212 +5,282 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>SUMA AI — Sign in</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --primary:#3525cd;
-  --primary-dark:#2518a0;
-  --bg:#0a0a14;
-  --surface:#12121f;
-  --surface2:#1a1a2e;
-  --border:#2a2a45;
-  --text:#e8e8ff;
-  --text2:#9898cc;
-  --error:#ff4d6d;
-  --success:#00c896;
+  /* Signal Desk — matte console field, hairline ruling, one reserved signal */
+  --console-0:#0b0b0d;      /* deepest ground */
+  --console-1:#111113;      /* rack panel */
+  --console-2:#161619;      /* raised well */
+  --well:#0e0e10;           /* inset input well */
+  --rule:#26262c;           /* hairline */
+  --rule-2:#34343c;         /* stronger hairline */
+  --ink:#ebeae6;            /* primary, warm near-white */
+  --ink-2:#9b9a93;          /* secondary, warm-neutral (>=4.5:1 on panel) */
+  --ink-3:#6d6c66;          /* tertiary / engraved labels */
+  --signal:#ff9e2c;         /* sodium on-air amber — lights only the live thing */
+  --signal-ink:#1a1206;     /* ink on the signal key */
+  --signal-glow:rgba(255,158,44,.45);
+  --good:#46c06f;           /* connected / ok */
+  --bad:#ff5247;            /* failed / error */
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --sans:'Archivo',system-ui,sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1);
 }
+html{color-scheme:dark}
 body{
-  font-family:'Inter',sans-serif;
-  background:var(--bg);
-  color:var(--text);
-  min-height:100vh;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  position:relative;
-  overflow:hidden;
-}
-/* Animated background gradient */
-body::before{
-  content:'';
-  position:fixed;inset:0;
-  background:
-    radial-gradient(ellipse 80% 60% at 20% 20%, rgba(53,37,205,0.18) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 60% at 80% 80%, rgba(0,104,122,0.12) 0%, transparent 60%);
-  pointer-events:none;
-}
-.card{
-  position:relative;
-  background:var(--surface);
-  border:1px solid var(--border);
-  border-radius:20px;
-  padding:48px 44px;
-  width:100%;
-  max-width:420px;
-  box-shadow:0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(53,37,205,0.08);
-}
-.logo{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  margin-bottom:36px;
-}
-.logo-icon{
-  width:44px;height:44px;
-  background:linear-gradient(135deg,var(--primary),#6b55ff);
-  border-radius:12px;
+  font-family:var(--sans);
+  background:var(--console-0);
+  color:var(--ink);
+  min-height:100svh;
   display:flex;align-items:center;justify-content:center;
-  box-shadow:0 4px 20px rgba(53,37,205,0.4);
-}
-.logo-icon span{font-size:22px;color:#fff}
-.logo-text h1{font-size:1.5rem;font-weight:700;letter-spacing:-0.02em}
-.logo-text p{font-size:0.75rem;color:var(--text2);margin-top:1px}
-h2{font-size:1.1rem;font-weight:600;margin-bottom:6px}
-.subtitle{font-size:0.85rem;color:var(--text2);margin-bottom:28px}
-.field{margin-bottom:18px}
-label{display:block;font-size:0.78rem;font-weight:500;color:var(--text2);margin-bottom:7px;letter-spacing:0.03em}
-.input-wrap{position:relative;display:flex;align-items:center}
-.input-wrap span.material-symbols-outlined{
-  position:absolute;left:14px;
-  font-size:18px;color:var(--text2);
-  pointer-events:none;
-}
-input{
-  width:100%;
-  background:var(--surface2);
-  border:1px solid var(--border);
-  color:var(--text);
-  font-family:inherit;
-  font-size:0.9rem;
-  padding:12px 14px 12px 42px;
-  border-radius:10px;
-  outline:none;
-  transition:border-color .2s,box-shadow .2s;
-}
-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(53,37,205,0.2)}
-input::placeholder{color:rgba(152,152,204,0.4)}
-.eye-btn{
-  position:absolute;right:12px;
-  background:none;border:none;
-  cursor:pointer;padding:4px;
-  color:var(--text2);
-  display:flex;align-items:center;
-  transition:color .2s;
-}
-.eye-btn:hover{color:var(--text)}
-.eye-btn span{font-size:18px}
-.btn{
-  width:100%;
-  background:linear-gradient(135deg,var(--primary),#5540f0);
-  color:#fff;
-  border:none;
-  border-radius:10px;
-  padding:13px;
-  font-family:inherit;
-  font-size:0.95rem;
-  font-weight:600;
-  cursor:pointer;
-  transition:opacity .2s,transform .1s;
-  margin-top:8px;
+  padding:24px;
   position:relative;
   overflow:hidden;
+  -webkit-font-smoothing:antialiased;
 }
-.btn:hover{opacity:0.92}
-.btn:active{transform:scale(0.99)}
-.btn:disabled{opacity:0.5;cursor:not-allowed}
-.btn .spinner{
-  display:none;
-  width:18px;height:18px;
-  border:2px solid rgba(255,255,255,0.3);
-  border-top-color:#fff;
-  border-radius:50%;
-  animation:spin .6s linear infinite;
-  margin:0 auto;
+/* Console atmosphere: faint rack-unit hairlines + a slow signal wash, never a glass blob */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 7px),
+    radial-gradient(130% 90% at 78% 8%, rgba(255,158,44,.05) 0%, transparent 46%),
+    radial-gradient(120% 90% at 10% 100%, rgba(70,192,111,.035) 0%, transparent 50%);
+  mask:radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%);
+  -webkit-mask:radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%);
 }
-.btn.loading .btn-label{display:none}
-.btn.loading .spinner{display:block}
-@keyframes spin{to{transform:rotate(360deg)}}
-.error-box{
-  display:none;
-  background:rgba(255,77,109,0.12);
-  border:1px solid rgba(255,77,109,0.3);
-  color:var(--error);
-  border-radius:8px;
-  padding:10px 14px;
-  font-size:0.82rem;
-  margin-top:14px;
-  display:flex;
-  align-items:center;
-  gap:8px;
+::selection{background:var(--signal);color:var(--signal-ink)}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+/* ------- the rack: login panel as a channel strip ------- */
+.rack{
+  position:relative;z-index:1;
+  width:100%;max-width:428px;
+  background:linear-gradient(180deg,var(--console-1),#0e0e10);
+  border:1px solid var(--rule-2);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.03) inset,
+    0 40px 90px -30px rgba(0,0,0,.8),
+    0 0 0 1px rgba(0,0,0,.4);
 }
-.error-box.hidden{display:none!important}
-.error-box span.material-symbols-outlined{font-size:16px;flex-shrink:0}
-.hint{
-  text-align:center;
-  font-size:0.75rem;
-  color:var(--text2);
-  margin-top:24px;
-}
-.hint a{color:var(--primary);text-decoration:none}
-.hint a:hover{text-decoration:underline}
-.divider{
+/* top machined edge */
+.rack::before{content:'';position:absolute;left:0;right:0;top:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--rule-2) 12%,var(--rule-2) 88%,transparent)}
+
+/* label strip (engraved header) */
+.rack-head{
   display:flex;align-items:center;gap:12px;
-  margin:20px 0;
+  padding:14px 20px;
+  border-bottom:1px solid var(--rule);
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.015) 0 2px, transparent 2px 6px),
+    var(--console-2);
 }
-.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
-.divider span{font-size:0.75rem;color:var(--text2)}
+.mark{
+  width:34px;height:34px;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--rule-2);
+  background:var(--well);
+  color:var(--signal);
+}
+.mark svg{display:block}
+.brand{display:flex;flex-direction:column;line-height:1.05;margin-right:auto}
+.brand .name{font-weight:800;font-size:15px;letter-spacing:.14em}
+.brand .sub{font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;color:var(--ink-3);text-transform:uppercase;margin-top:3px}
+/* live lamp */
+.lamp{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:var(--ink-2);text-transform:uppercase}
+.lamp .dot{position:relative;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#ffd79a 0%,var(--signal) 55%,#b8690f 100%);box-shadow:0 0 0 1px rgba(0,0,0,.55);animation:breathe 2.6s var(--ease) infinite}
+.lamp .dot::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,var(--signal-glow) 0%,transparent 68%);pointer-events:none}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* body */
+.rack-body{padding:30px 28px 26px}
+.title{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.lede{color:var(--ink-2);font-size:13px;margin-top:7px;letter-spacing:.01em}
+.form{margin-top:26px;display:flex;flex-direction:column;gap:16px}
+
+.field label{
+  display:block;font-family:var(--mono);font-size:10px;font-weight:500;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);margin-bottom:8px;
+}
+.control{position:relative;display:flex;align-items:center}
+/* printed-mark state: idle hairline left edge → focus fills with signal */
+.control::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--rule-2);transition:background .18s var(--ease),box-shadow .18s var(--ease);z-index:2}
+.control:focus-within::before{background:var(--signal)}
+.control .ico{position:absolute;left:14px;display:flex;color:var(--ink-3);pointer-events:none;transition:color .18s var(--ease)}
+.control:focus-within .ico{color:var(--ink-2)}
+.control input{
+  width:100%;height:46px;
+  background:var(--well);
+  border:1px solid var(--rule);
+  border-left:none;
+  color:var(--ink);
+  font-family:var(--sans);font-size:14.5px;letter-spacing:.01em;
+  padding:0 14px 0 42px;
+  outline:none;
+  caret-color:var(--signal);
+  transition:border-color .18s var(--ease),background .18s var(--ease);
+}
+.control input::placeholder{color:#7d7c76}
+.control:focus-within input{border-color:var(--rule-2);background:#101012}
+.control input:-webkit-autofill{-webkit-text-fill-color:var(--ink);-webkit-box-shadow:0 0 0 60px var(--well) inset;caret-color:var(--signal)}
+.eye{
+  position:absolute;right:6px;height:34px;width:34px;
+  display:flex;align-items:center;justify-content:center;
+  background:none;border:none;cursor:pointer;color:var(--ink-3);
+  transition:color .18s var(--ease);
+}
+.eye:hover{color:var(--ink)}
+.eye .off{display:none}
+.eye.show .on{display:none}
+.eye.show .off{display:block}
+
+/* console key (submit) */
+.key{
+  margin-top:6px;height:48px;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  background:var(--signal);
+  color:var(--signal-ink);
+  border:1px solid #ffb257;
+  font-family:var(--mono);font-size:12.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;
+  cursor:pointer;
+  box-shadow:0 0 0 1px rgba(0,0,0,.4),0 12px 28px -14px rgba(0,0,0,.62);
+  transition:filter .15s var(--ease),transform .08s var(--ease),box-shadow .15s var(--ease);
+}
+.key:hover{filter:brightness(1.07)}
+.key:active{transform:translateY(1px)}
+.key:disabled{cursor:not-allowed;filter:saturate(.5) brightness(.8)}
+.key .meter{display:none;align-items:flex-end;gap:3px;height:16px}
+.key .meter i{width:3px;background:var(--signal-ink);transform-origin:bottom;animation:vu 1s var(--ease) infinite}
+.key .meter i:nth-child(1){height:40%;animation-delay:0s}
+.key .meter i:nth-child(2){height:75%;animation-delay:.12s}
+.key .meter i:nth-child(3){height:55%;animation-delay:.24s}
+.key .meter i:nth-child(4){height:95%;animation-delay:.36s}
+.key .meter i:nth-child(5){height:60%;animation-delay:.48s}
+@keyframes vu{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.key.loading .label{display:none}
+.key.loading .meter{display:flex}
+
+/* error as a printed/flagged mark */
+.alert{
+  display:none;align-items:center;gap:10px;
+  padding:11px 13px;
+  border:1px solid rgba(255,82,71,.4);
+  border-left:2px solid var(--bad);
+  background:rgba(255,82,71,.08);
+  color:#ff8a82;
+  font-size:12.5px;letter-spacing:.01em;
+}
+.alert.on{display:flex}
+.alert svg{flex:none;color:var(--bad)}
+
+/* engraved footer annotation */
+.rack-foot{
+  border-top:1px solid var(--rule);
+  padding:13px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--console-2);
+}
+.hint{font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--ink-3)}
+.hint b{color:var(--ink-2);font-weight:600}
+.readout{display:flex;align-items:flex-end;gap:2px;height:13px;opacity:.6}
+.readout i{width:2px;background:var(--ink-3)}
+.readout i:nth-child(1){height:30%}
+.readout i:nth-child(2){height:60%}
+.readout i:nth-child(3){height:45%}
+.readout i:nth-child(4){height:85%}
+.readout i:nth-child(5){height:55%}
+.readout i:nth-child(6){height:70%}
+
+@media (max-width:420px){
+  .rack-body{padding:26px 20px 22px}
+  .title{font-size:23px}
+  .rack-foot{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){
+  .lamp .dot,.key .meter i{animation:none}
+}
 </style>
 </head>
 <body>
-<div class="card">
-  <div class="logo">
-    <div class="logo-icon">
-      <span class="material-symbols-outlined">smart_toy</span>
-    </div>
-    <div class="logo-text">
-      <h1>SUMA AI</h1>
-      <p>Voice Agent Platform</p>
-    </div>
+<!--
+  DIRECTION CONTRACT — seed 40fd7a26 (mode: operate)
+  THESIS: SUMA runs live voice operations, so its door is a broadcast control panel, not a centered SaaS card on a gradient blob.
+  OWN-WORLD: Matte console black; every divider a 1px hairline, zero radius on chrome; type is Archivo + a JetBrains Mono label voice; ONE sodium-amber signal that lights only the live thing (the on-air lamp, the focused field, the sign-in key). States are printed marks, not glows-as-decoration.
+  STORY: An operator reaches a rack unit labelled SUMA // VOICE OPERATIONS, sees the lamp breathing on STANDBY, keys in access, and the panel goes to CONNECTING.
+  FIRST VIEWPORT: One rack panel centered on a matte field of faint rack-unit hairlines; engraved label strip with mark + live lamp up top; two inset input wells with signal-lit focus edges; a full-width amber console key; a mono credentials annotation footer.
+  FORM: Signal Desk — candidate 3 of the grounded list; seed key 40fd7a26.
+  FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+-->
+<main class="rack" role="main">
+  <header class="rack-head">
+    <span class="mark" aria-hidden="true">
+      <!-- authored VU/level mark -->
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <rect x="1" y="10" width="3" height="7" fill="currentColor"/>
+        <rect x="5.5" y="6" width="3" height="11" fill="currentColor"/>
+        <rect x="10" y="2.5" width="3" height="14.5" fill="currentColor"/>
+        <rect x="14.5" y="7.5" width="3" height="9.5" fill="currentColor" opacity=".5"/>
+      </svg>
+    </span>
+    <span class="brand">
+      <span class="name">SUMA AI</span>
+      <span class="sub">Voice Operations</span>
+    </span>
+    <span class="lamp"><span class="dot" id="lamp-dot"></span><span id="lamp-text">Standby</span></span>
+  </header>
+
+  <div class="rack-body">
+    <h1 class="title">Sign in</h1>
+    <p class="lede">Operator access to your tenant console.</p>
+
+    <form class="form" id="form" autocomplete="on" novalidate>
+      <div class="field">
+        <label for="email">Email</label>
+        <div class="control">
+          <span class="ico" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2.5" y="4.5" width="15" height="11"/><path d="M3 5.5l7 5 7-5"/>
+            </svg>
+          </span>
+          <input id="email" type="email" name="email" placeholder="admin@suma.ai" autocomplete="email" required/>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="control">
+          <span class="ico" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="4" y="9" width="12" height="8"/><path d="M6.5 9V6.8a3.5 3.5 0 0 1 7 0V9"/>
+            </svg>
+          </span>
+          <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required/>
+          <button type="button" class="eye" id="eye" aria-label="Show password">
+            <span class="on"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10Z"/><circle cx="10" cy="10" r="2.4"/></svg></span>
+            <span class="off"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 10S4.5 4.5 10 4.5c1.6 0 3 .5 4.2 1.2M18.5 10S15.5 15.5 10 15.5c-1.6 0-3-.5-4.2-1.2"/><path d="M3 3l14 14"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="key" id="submit-btn">
+        <span class="label">Sign in</span>
+        <span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      </button>
+
+      <div class="alert" id="err" role="alert">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 6v5"/><circle cx="10" cy="14" r=".6" fill="currentColor"/><path d="M10 2l8 14H2L10 2Z"/></svg>
+        <span id="err-msg">Invalid email or password.</span>
+      </div>
+    </form>
   </div>
 
-  <h2>Welcome back</h2>
-  <p class="subtitle">Sign in to your tenant dashboard</p>
-
-  <form id="form" autocomplete="on">
-    <div class="field">
-      <label for="email">Email address</label>
-      <div class="input-wrap">
-        <span class="material-symbols-outlined">mail</span>
-        <input id="email" type="email" name="email" placeholder="admin@suma.ai" autocomplete="email" required/>
-      </div>
-    </div>
-    <div class="field">
-      <label for="password">Password</label>
-      <div class="input-wrap">
-        <span class="material-symbols-outlined">lock</span>
-        <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required/>
-        <button type="button" class="eye-btn" id="eye" title="Toggle password visibility">
-          <span class="material-symbols-outlined" id="eye-icon">visibility</span>
-        </button>
-      </div>
-    </div>
-
-    <button type="submit" class="btn" id="submit-btn">
-      <span class="btn-label">Sign in</span>
-      <div class="spinner"></div>
-    </button>
-
-    <div class="error-box hidden" id="err">
-      <span class="material-symbols-outlined">error</span>
-      <span id="err-msg">Invalid email or password.</span>
-    </div>
-  </form>
-
-  <div class="hint">
-    Default: <strong>admin@suma.ai</strong> / <strong>suma2026</strong>
-  </div>
-</div>
+  <footer class="rack-foot">
+    <span class="hint">DEFAULT &nbsp;<b>admin@suma.ai</b>&nbsp;/&nbsp;<b>suma2026</b></span>
+    <span class="readout" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  </footer>
+</main>
 
 <script>
 const form = document.getElementById('form');
@@ -218,20 +288,22 @@ const btn = document.getElementById('submit-btn');
 const errBox = document.getElementById('err');
 const errMsg = document.getElementById('err-msg');
 const eyeBtn = document.getElementById('eye');
-const eyeIcon = document.getElementById('eye-icon');
 const passwordInput = document.getElementById('password');
+const lampText = document.getElementById('lamp-text');
 
 eyeBtn.addEventListener('click', () => {
   const show = passwordInput.type === 'password';
   passwordInput.type = show ? 'text' : 'password';
-  eyeIcon.textContent = show ? 'visibility_off' : 'visibility';
+  eyeBtn.classList.toggle('show', show);
+  eyeBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 });
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  errBox.classList.add('hidden');
+  errBox.classList.remove('on');
   btn.classList.add('loading');
   btn.disabled = true;
+  if (lampText) lampText.textContent = 'Connecting';
 
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
@@ -249,11 +321,13 @@ form.addEventListener('submit', async (e) => {
     } else {
       const data = await res.json().catch(() => ({}));
       errMsg.textContent = data.detail || 'Invalid email or password.';
-      errBox.classList.remove('hidden');
+      errBox.classList.add('on');
+      if (lampText) lampText.textContent = 'Standby';
     }
   } catch (err) {
     errMsg.textContent = 'Network error. Please try again.';
-    errBox.classList.remove('hidden');
+    errBox.classList.add('on');
+    if (lampText) lampText.textContent = 'Standby';
   } finally {
     btn.classList.remove('loading');
     btn.disabled = false;
