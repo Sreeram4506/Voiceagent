@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import time
 from contextlib import suppress
 
@@ -29,6 +30,18 @@ GEMINI_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelan
 # steadiest. Gacrux, the earlier pick, measures about 127 Hz and sounded like a man on the phone.
 GEMINI_VOICES = {"female": "Sulafat", "male": "Charon"}
 LANGUAGE_CODES = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN", "ta": "ta-IN", "kn": "kn-IN"}
+
+
+def _snake_case(value):
+    """Vertex Live's protobuf JSON WebSocket uses snake_case field names."""
+    if isinstance(value, list):
+        return [_snake_case(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            re.sub(r"(?<!^)([A-Z])", r"_\1", key).lower(): _snake_case(item)
+            for key, item in value.items()
+        }
+    return value
 
 
 def _gemini_schema(schema: dict) -> dict:
@@ -78,6 +91,9 @@ class GeminiLiveSession(RealtimeSession):
         self._turn_done = asyncio.Event()
         self._turn_text = ""  # what the agent has said in the reply now being spoken
         self._turn_cut_off = False  # the caller interrupted that reply
+        self._backend = os.getenv("GEMINI_BACKEND", "developer").strip().lower()
+        self._vertex_project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+        self._vertex_location = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1").strip()
 
     @property
     def turns(self) -> list[tuple[str, str]]:
@@ -115,10 +131,19 @@ class GeminiLiveSession(RealtimeSession):
 
     async def _run(self) -> None:
         try:
-            headers = {"x-goog-api-key": self._api_key}
-            async with websockets.connect(GEMINI_URL, max_size=None, **{_HEADERS_KW: headers}) as ws:
+            if self._backend == "vertex":
+                if not self._vertex_project:
+                    raise RuntimeError("GOOGLE_CLOUD_PROJECT is required for GEMINI_BACKEND=vertex")
+                token = await asyncio.to_thread(self._vertex_access_token)
+                headers = {"Authorization": f"Bearer {token}"}
+                url = (f"wss://{self._vertex_location}-aiplatform.googleapis.com/ws/"
+                       "google.cloud.aiplatform.v1.LlmBidiService/BidiGenerateContent")
+            else:
+                headers = {"x-goog-api-key": self._api_key}
+                url = GEMINI_URL
+            async with websockets.connect(url, max_size=None, **{_HEADERS_KW: headers}) as ws:
                 self._ws = ws
-                print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s model={self._model}")
+                print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s model={self._model} backend={self._backend}")
                 await self._send_json(self._setup_message())
                 async for raw in ws:
                     await self._on_message(json.loads(raw))
@@ -141,8 +166,10 @@ class GeminiLiveSession(RealtimeSession):
         if code:
             speech["languageCode"] = code
             transcription = {"languageCodes": [code]}
-        return {"setup": {
-            "model": f"models/{self._model}",
+        model = (f"projects/{self._vertex_project}/locations/{self._vertex_location}/publishers/google/models/{self._model}"
+                 if self._backend == "vertex" else f"models/{self._model}")
+        setup = {
+            "model": model,
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech},
             "systemInstruction": {"parts": [{"text": self._instructions}]},
             "tools": [{"functionDeclarations": FUNCTIONS}],
@@ -150,13 +177,26 @@ class GeminiLiveSession(RealtimeSession):
                 "silenceDurationMs": END_OF_TURN_SILENCE_MS, "prefixPaddingMs": 300}},
             "inputAudioTranscription": transcription,
             "outputAudioTranscription": transcription,
-        }}
+        }
+        return _snake_case({"setup": setup}) if self._backend == "vertex" else {"setup": setup}
+
+    @staticmethod
+    def _vertex_access_token() -> str:
+        import google.auth
+        from google.auth.transport.requests import Request
+
+        credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        credentials.refresh(Request())
+        if not credentials.token:
+            raise RuntimeError("Google Cloud ADC did not return an access token")
+        return credentials.token
 
     async def _send_json(self, message: dict) -> None:
         ws = self._ws
         if ws is not None:
             with suppress(websockets.ConnectionClosed):
-                await ws.send(json.dumps(message))
+                payload = _snake_case(message) if self._backend == "vertex" else message
+                await ws.send(json.dumps(payload))
 
     async def _say(self, instruction: str) -> None:
         """Ask the model to speak now, e.g. the greeting or a check-in."""

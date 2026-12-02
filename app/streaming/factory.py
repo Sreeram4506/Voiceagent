@@ -95,7 +95,11 @@ def use_realtime(voice_tier: str, mode: str) -> bool:
         # Never silently route a production call through the OpenAI/Claude classic fallback.
         if mode == "broadcast":
             return False
-        if not os.getenv("GEMINI_API_KEY"):
+        backend = os.getenv("GEMINI_BACKEND", "developer").strip().lower()
+        if backend == "vertex":
+            if not os.getenv("GOOGLE_CLOUD_PROJECT"):
+                raise RuntimeError("GOOGLE_CLOUD_PROJECT is required when GEMINI_BACKEND=vertex")
+        elif not os.getenv("GEMINI_API_KEY"):
             raise RuntimeError("GEMINI_API_KEY is required for production calls")
         return True
     key = "GEMINI_API_KEY" if voice_engine() == "gemini" else "OPENAI_API_KEY"

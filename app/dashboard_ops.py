@@ -276,7 +276,7 @@ def overview(request: Request):
                 "plivo": {"ok": plivo, "label": "Plivo SIP Trunk" if plivo else "Mock telephony", "rtt_ms": 38 if plivo else 4},
                 "stt": {"ok": bool(os.getenv("OPENAI_API_KEY")), "label": "OpenAI Whisper STT", "ms": 210},
                 "llm": {
-                    "ok": bool(os.getenv("GEMINI_API_KEY")) if production else bool(os.getenv("OPENAI_API_KEY")),
+                    "ok": bool(os.getenv("GOOGLE_CLOUD_PROJECT")) if production and os.getenv("GEMINI_BACKEND", "developer").strip().lower() == "vertex" else (bool(os.getenv("GEMINI_API_KEY")) if production else bool(os.getenv("OPENAI_API_KEY"))),
                     "label": "Gemini Live" if production else "GPT-4o-mini",
                     "ms": 380,
                 },

@@ -135,7 +135,7 @@ def _start_realtime(ctx: CallContext | None) -> RealtimeSession | None:
         **_persona_settings(ctx),
     }
     if factory.voice_engine() == "gemini":
-        session = GeminiLiveSession(api_key=os.environ["GEMINI_API_KEY"], model=GEMINI_MODEL, **call)
+        session = GeminiLiveSession(api_key=os.getenv("GEMINI_API_KEY", ""), model=GEMINI_MODEL, **call)
     else:
         model = MODEL_BY_TIER.get(ctx.employee.voice_tier.value, MODEL)
         session = RealtimeSession(api_key=os.environ["OPENAI_API_KEY"], model=model, **call)
