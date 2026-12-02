@@ -61,11 +61,13 @@ def dispatch_due(
 
         in_flight = session.scalar(
             select(func.count(Call.id)).where(
-                Call.employee_id == employee.id,
+                Call.tenant_id == tenant.id,
                 Call.status.in_([CallStatus.DIALING, CallStatus.CONNECTED]),
             )
         )
-        if in_flight >= employee.max_concurrency:
+        # One account-wide ceiling, shared by all employees and campaigns. Clamp
+        # legacy employee settings too, so old database values cannot raise it.
+        if in_flight >= min(employee.max_concurrency, 5):
             report.skipped[lead.id] = "concurrency_limit"
             continue
 

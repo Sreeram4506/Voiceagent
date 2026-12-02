@@ -172,6 +172,10 @@ def get_telephony() -> TelephonyProvider:
 @app.on_event("startup")
 def _startup() -> None:
     import traceback
+    from app.streaming.factory import is_production
+
+    if is_production() and not os.getenv("GEMINI_API_KEY"):
+        raise RuntimeError("GEMINI_API_KEY is required when VA_ENVIRONMENT=production")
     try:
         print("[Startup] Initializing database...")
         init_db()

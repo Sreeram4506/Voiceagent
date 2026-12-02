@@ -126,7 +126,7 @@ def _serialize_campaign(db, c: Campaign, tid: int | None = None) -> dict:
         "region": c.region,
         "greeting": c.greeting,
         "objections": c.objections or [],
-        "concurrency": c.concurrency,
+        "concurrency": min(5, c.concurrency or 5),
         "window_start": c.window_start,
         "window_end": c.window_end,
         "max_retries": c.max_retries,
@@ -252,6 +252,8 @@ def overview(request: Request):
         from app.dashboard import _auto_call_active, _auto_call_stats
 
         plivo = bool(os.getenv("PLIVO_AUTH_ID"))
+        from app.streaming.factory import is_production
+        production = is_production()
         tid_stats = _auto_call_stats.get(tid, {"total_dialed": 0, "remaining": 0})
         return {
             "kpis": {
@@ -263,7 +265,7 @@ def overview(request: Request):
                 "cvr": round((booked / answered) * 100, 1) if answered else 0,
                 "avg_duration": int(avg_dur or 0),
                 "concurrency": in_flight,
-                "cap": emp.max_concurrency if emp else 200,
+                "cap": min(5, emp.max_concurrency) if emp else 5,
                 "peak_today": max(peak, in_flight),
             },
             "trend": days,
@@ -273,7 +275,11 @@ def overview(request: Request):
             "pipeline": {
                 "plivo": {"ok": plivo, "label": "Plivo SIP Trunk" if plivo else "Mock telephony", "rtt_ms": 38 if plivo else 4},
                 "stt": {"ok": bool(os.getenv("OPENAI_API_KEY")), "label": "OpenAI Whisper STT", "ms": 210},
-                "llm": {"ok": bool(os.getenv("OPENAI_API_KEY")), "label": "GPT-4o-mini", "ms": 380},
+                "llm": {
+                    "ok": bool(os.getenv("GEMINI_API_KEY")) if production else bool(os.getenv("OPENAI_API_KEY")),
+                    "label": "Gemini Live" if production else "GPT-4o-mini",
+                    "ms": 380,
+                },
                 "tts": {"ok": True, "label": "Piper TTS Telugu", "ms": 120},
             },
             "next_appointment": {
@@ -346,7 +352,7 @@ def create_campaign(request: Request, payload: dict):
             region=str(payload.get("region") or ""),
             greeting=str(payload.get("greeting") or ""),
             objections=payload.get("objections") or [],
-            concurrency=int(payload.get("concurrency") or 40),
+            concurrency=min(5, max(1, int(payload.get("concurrency") or 5))),
             window_start=str(payload.get("window_start") or "09:30"),
             window_end=str(payload.get("window_end") or "18:30"),
             max_retries=int(payload.get("max_retries") or 3),
@@ -411,7 +417,13 @@ def patch_campaign(request: Request, campaign_id: int, payload: dict):
             "retry_interval_hours", "contact_list_id", "employee_id", "config",
         ):
             if field in payload:
-                setattr(c, field, payload[field])
+                value = payload[field]
+                if field == "concurrency":
+                    try:
+                        value = min(5, max(1, int(value)))
+                    except (TypeError, ValueError):
+                        return {"error": "Invalid concurrency"}
+                setattr(c, field, value)
         if "status" in payload:
             try:
                 c.status = CampaignStatus(payload["status"])
@@ -468,7 +480,7 @@ def launch_campaign(request: Request, campaign_id: int):
         emp = db.get(AIEmployee, c.employee_id) if c.employee_id else _first_emp(db, tid)
         if emp:
             emp.paused = False
-            emp.max_concurrency = max(emp.max_concurrency, c.concurrency)
+            emp.max_concurrency = min(5, max(1, c.concurrency))
             if c.greeting:
                 emp.script = c.greeting + "\n\n" + (emp.script or "")
             emp.language = c.language or emp.language
@@ -596,7 +608,7 @@ def list_employees(request: Request):
                 "language": e.language,
                 "script": e.script,
                 "voice_tier": e.voice_tier.value if e.voice_tier else "standard",
-                "max_concurrency": e.max_concurrency,
+                "max_concurrency": min(5, e.max_concurrency or 5),
                 "paused": e.paused,
                 "phone_number": e.phone_number,
                 "window_start": e.window_start.strftime("%H:%M") if e.window_start else "09:00",
@@ -649,7 +661,7 @@ def _apply_agent_rules(e: AIEmployee, payload: dict) -> str | None:
 
     try:
         if "max_concurrency" in payload:
-            e.max_concurrency = min(200, max(1, int(payload["max_concurrency"])))
+            e.max_concurrency = min(5, max(1, int(payload["max_concurrency"])))
         if "max_attempts" in payload:
             e.max_attempts = min(10, max(1, int(payload["max_attempts"])))
         start = hhmm(payload["window_start"]) if payload.get("window_start") else e.window_start
@@ -681,7 +693,7 @@ def create_employee(request: Request, payload: dict):
             language=str(payload.get("language") or "te"),
             script=str(payload.get("script") or "You are Suma, a polite Telugu voice agent."),
             voice_tier=tier,
-            max_concurrency=10,
+            max_concurrency=5,
             max_attempts=3,
             window_start=dtime(9, 0),
             window_end=dtime(20, 0),
@@ -1403,6 +1415,13 @@ async def employee_single_call(request: Request, employee_id: int, payload: dict
         if not emp:
             return {"error": "Employee not found"}
 
+        active = db.query(Call).filter(
+            Call.tenant_id == tid,
+            Call.status.in_([CallStatus.DIALING, CallStatus.CONNECTED]),
+        ).count()
+        if active >= 5:
+            return {"error": "This account already has five active calls"}
+
         if not greeting:
             extras = _setting(db, _tenant_setting_key(tid, "employee_extras"), {})
             emp_extra = extras.get(str(emp.id), {})
@@ -1484,7 +1503,7 @@ async def employee_single_call(request: Request, employee_id: int, payload: dict
         }
 
 
-EXCEL_CAMPAIGN_LINES = 40  # calls at once for an Excel campaign, matching the auto-dialer's cap
+EXCEL_CAMPAIGN_LINES = 5  # hard maximum simultaneous calls per employee
 
 
 @ops.post("/api/employees/{employee_id}/excel-campaign")
@@ -1618,7 +1637,7 @@ async def employee_excel_campaign(
                         amount_paise=100_000, note="auto-topup",
                     ))
                 emp2.paused = False
-                emp2.max_concurrency = max(emp2.max_concurrency, EXCEL_CAMPAIGN_LINES)
+                emp2.max_concurrency = min(5, max(emp2.max_concurrency, EXCEL_CAMPAIGN_LINES))
                 # Widen calling window to full day for user-triggered campaigns
                 emp2.window_start = dtime(0, 0)
                 emp2.window_end = dtime(23, 59)

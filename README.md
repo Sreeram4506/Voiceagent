@@ -33,6 +33,8 @@ pytest -q
 
 Set `EXOTEL_ACCOUNT_SID`, `EXOTEL_API_KEY`, `EXOTEL_API_TOKEN`, `VA_CALLER_ID`, and `VA_CALLBACK_URL` to place real calls. Without them the mock telephony is used.
 
+For production, set `VA_ENVIRONMENT=production` and `GEMINI_API_KEY`. Production AI calls are pinned to Gemini and the server rejects startup without the Gemini key. Campaign and employee settings are capped at five simultaneous calls per tenant, across all campaigns and employees.
+
 ## Compliance note
 
 Before placing real calls in India you need DLT registration, DND/NDNC screening against the official registry, recorded consent for each list, and legal review. The code enforces the checks it can; the rest is a process requirement.

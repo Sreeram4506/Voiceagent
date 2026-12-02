@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     max_dial_attempts: int = 3
     retry_delay_minutes: int = 30
     default_timezone: str = "Asia/Kolkata"
-    default_max_concurrency: int = 40
+    # Keep production dialing conservative; API-level overrides are capped too.
+    default_max_concurrency: int = 5
     # Public URL where Plivo can reach this server (ngrok or production domain).
     public_url: str = "http://localhost:8000"
     caller_id: str = ""

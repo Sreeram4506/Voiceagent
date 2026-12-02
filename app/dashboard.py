@@ -337,10 +337,6 @@ def dispatch_all(request: Request):
 
     with SessionLocal() as db:
         emp = db.query(AIEmployee).filter(AIEmployee.tenant_id == tid).first()
-        if emp and emp.max_concurrency < 40:
-            emp.max_concurrency = 40
-            db.flush()
-
         settings = get_settings()
         auth_id = os.getenv("PLIVO_AUTH_ID")
         if auth_id:
@@ -429,13 +425,13 @@ def _auto_call_loop(tenant_id: int):
                     Call.tenant_id == tenant_id,
                     Call.status.in_([CallStatus.DIALING, CallStatus.CONNECTED])
                 ).count()
-                if in_flight >= 40:
+                if in_flight >= 4:
                     should_wait = True
                 else:
-                    batch = 40 - in_flight
+                    batch = 4 - in_flight
                     emp = db.query(AIEmployee).filter(AIEmployee.tenant_id == tenant_id).first()
-                    if emp and emp.max_concurrency < 40:
-                        emp.max_concurrency = 40
+                    if emp and emp.max_concurrency != 4:
+                        emp.max_concurrency = 4
                         db.flush()
 
                     settings = get_settings()
@@ -722,6 +718,12 @@ def ai_agent_call(request: Request, payload: dict):
         emp = db.query(AIEmployee).filter(AIEmployee.tenant_id == tid).first()
         if not emp:
             return {"error": "No AI employee configured"}
+        active = db.query(Call).filter(
+            Call.tenant_id == tid,
+            Call.status.in_([CallStatus.DIALING, CallStatus.CONNECTED]),
+        ).count()
+        if active >= 5:
+            return {"error": "This account already has five active calls"}
         emp.script = cfg["system_prompt"]
         emp.language = cfg["language"]
         db.flush()

@@ -88,17 +88,34 @@ def _build_tts(employee, openai_key, extras=None):
 
 
 def use_realtime(voice_tier: str, mode: str) -> bool:
-    """Live speech-to-speech (Gemini or OpenAI, see voice_engine) is the default. Set VA_VOICE_PIPELINE=classic for the cheaper relay."""
-    if os.getenv("TESTING") == "1" or os.getenv("VA_VOICE_PIPELINE", "realtime") == "classic":
+    """Use live speech-to-speech; production AI calls are pinned to Gemini."""
+    if os.getenv("TESTING") == "1":
         return False
+    if is_production():
+        # Never silently route a production call through the OpenAI/Claude classic fallback.
+        if mode == "broadcast":
+            return False
+        if not os.getenv("GEMINI_API_KEY"):
+            raise RuntimeError("GEMINI_API_KEY is required for production calls")
+        return True
     key = "GEMINI_API_KEY" if voice_engine() == "gemini" else "OPENAI_API_KEY"
     return bool(os.getenv(key)) and mode != "broadcast" and voice_tier != "voice_clone"
 
 
+def is_production() -> bool:
+    """Recognize an explicit environment setting and Render's production marker."""
+    return (
+        os.getenv("VA_ENVIRONMENT", "").strip().lower() == "production"
+        or os.getenv("ENVIRONMENT", "").strip().lower() == "production"
+        or os.getenv("RENDER", "").strip().lower() in {"1", "true"}
+    )
+
+
 def voice_engine() -> str:
     """Which speech-to-speech service runs calls. Gemini Live is the default: on real calls it sounded the most
-    natural in Telugu. VA_VOICE_ENGINE=openai brings back OpenAI Realtime, which also runs calls when no
-    GEMINI_API_KEY is set, so a server without the key keeps its live voice instead of the slower relay."""
+    natural in Telugu. Production always pins the provider to Gemini."""
+    if is_production():
+        return "gemini"
     chosen = os.getenv("VA_VOICE_ENGINE", "").strip().lower()
     if chosen:
         return chosen
