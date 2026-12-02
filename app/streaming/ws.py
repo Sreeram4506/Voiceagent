@@ -342,8 +342,11 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
             holder["session"] = realtime
             await realtime.attach(stream_sid, send, end)
             return realtime
-        print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
         await realtime.cancel()
+        if factory.is_production():
+            print("[WS] Gemini Live unavailable; production fallback disabled, ending call")
+            raise RuntimeError("Gemini Live unavailable in production; refusing a non-Gemini fallback")
+        print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
 
     ctx = ctx or _load_context(call_id)
     if ctx is None:
