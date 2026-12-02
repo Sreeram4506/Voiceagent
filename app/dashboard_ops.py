@@ -474,16 +474,23 @@ def launch_campaign(request: Request, campaign_id: int):
             emp.language = c.language or emp.language
             # The owner wants campaigns to call at any hour, like Excel campaigns already do.
             emp.window_start, emp.window_end = FULL_DAY
+        # A launch (or relaunch) starts the campaign afresh so EVERY contact can be
+        # called again — earlier runs leave them done/failed or at max attempts, which
+        # is what produced "no contacts to call" on a relaunch. Re-queue the campaign's
+        # contacts by any linkage (its contact list, its campaign id, or a campaign:<id>
+        # source), resetting attempts so they get dialled again. Do-not-call contacts are
+        # always left untouched.
+        lead_match = (Lead.campaign_id == c.id) | (Lead.source == f"campaign:{c.id}")
         if c.contact_list_id:
-            # A launch starts the list afresh: earlier test runs must not leave contacts at max attempts.
-            db.query(Lead).filter(
-                Lead.tenant_id == tid, Lead.source == f"list:{c.contact_list_id}", Lead.status != LeadStatus.DNC
-            ).update(
-                {"status": LeadStatus.NEW, "campaign_id": c.id, "next_attempt_at": _now(),
-                 "attempts": 0, "last_called_at": None},
-                synchronize_session=False,
-            )
-        queued = db.query(Lead).filter(Lead.tenant_id == tid, Lead.status == LeadStatus.NEW).count()
+            lead_match = lead_match | (Lead.source == f"list:{c.contact_list_id}")
+        requeued = db.query(Lead).filter(
+            Lead.tenant_id == tid, lead_match, Lead.status != LeadStatus.DNC
+        ).update(
+            {"status": LeadStatus.NEW, "campaign_id": c.id, "next_attempt_at": _now(),
+             "attempts": 0, "last_called_at": None},
+            synchronize_session=False,
+        )
+        queued = requeued or db.query(Lead).filter(Lead.tenant_id == tid, Lead.status == LeadStatus.NEW).count()
         warning = explain_wait("no_contacts") if not queued else dial_blocker(db, emp, datetime.now(timezone.utc))
         _log(db, tid, "campaign.launched", c.name)
         db.commit()
