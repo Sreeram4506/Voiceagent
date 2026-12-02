@@ -257,7 +257,9 @@ async def plivo_status(call_id: int, request: Request):
             hangup_cause = str(data.get("HangupCause", data.get("HangupCauseName", "")))
             duration = data.get("Duration", data.get("BillDuration", "0"))
 
-            new_status = status_map.get(plivo_status_val)
+            # Preserve a failure already recorded by the voice stream. Plivo may
+            # still report its leg as completed after the app closes the stream.
+            new_status = CallStatus.FAILED if call.status == CallStatus.FAILED else status_map.get(plivo_status_val)
             if new_status:
                 call.status = new_status
             elif plivo_status_val not in ("ringing", "in-progress", "early-media"):

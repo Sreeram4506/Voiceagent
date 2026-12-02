@@ -12,7 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import AIEmployee, Call, CallStatus, CallTurn, Lead
+from app.models import AIEmployee, Call, CallStatus, CallTurn, Lead, LeadStatus
 from app.services.call_engine import CallResult, finalize_call
 from app.streaming.call_recorder import save_recording
 from app.streaming import factory
@@ -265,8 +265,10 @@ async def media_stream(websocket: WebSocket, call_id: int, token: str = ""):
                     await session.on_dtmf(event.digit)
             elif event.kind == "stop":
                 break
-    except (WebSocketDisconnect, RuntimeError):
+    except WebSocketDisconnect:
         pass
+    except RuntimeError as error:
+        print(f"[WS] call {call_id} stream stopped: {error}")
     finally:
         _call_modes.pop(call_id, None)
         if session is not None:
@@ -343,9 +345,9 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
             await realtime.attach(stream_sid, send, end)
             return realtime
         await realtime.cancel()
-        if factory.is_production():
-            print("[WS] Gemini Live unavailable; production fallback disabled, ending call")
-            raise RuntimeError("Gemini Live unavailable in production; refusing a non-Gemini fallback")
+        if factory.voice_engine() == "gemini":
+            print("[WS] Gemini Live unavailable; Gemini fallback disabled, ending call")
+            raise RuntimeError("Gemini Live unavailable; refusing a non-Gemini fallback")
         print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
 
     ctx = ctx or _load_context(call_id)
@@ -379,6 +381,11 @@ def _persist(call_id: int, session: StreamSession | RealtimeSession | RecordedAu
             return
         if session is None:
             call.status = CallStatus.FAILED
+            call.outcome = call.outcome or "stream_failed"
+            call.summary = call.summary or "Voice session failed before startup"
+            lead = db.get(Lead, call.lead_id) if call.lead_id else None
+            if lead and lead.status == LeadStatus.CALLING:
+                lead.status = LeadStatus.FAILED
             db.commit()
             return
 
