@@ -31,6 +31,11 @@ GEMINI_VOICES = {"female": "Sulafat", "male": "Charon"}
 LANGUAGE_CODES = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN", "ta": "ta-IN", "kn": "kn-IN"}
 
 
+def is_location_rejection(error: Exception) -> bool:
+    """Gemini's public API closes the socket this way when the server's region is not supported."""
+    return "location is not supported" in str(error).lower()
+
+
 def _gemini_schema(schema: dict) -> dict:
     """Gemini's function schema spells JSON types in capitals (OBJECT, STRING)."""
     out = {**schema, "type": schema["type"].upper()}
@@ -126,6 +131,9 @@ class GeminiLiveSession(RealtimeSession):
             raise
         except Exception as e:
             print(f"[Gemini] socket error: {type(e).__name__}: {e}")
+            if is_location_rejection(e):
+                from app.streaming import factory
+                factory.mark_gemini_location_blocked()
         finally:
             self._ws = None
             if not self._ready.is_set():

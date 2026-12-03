@@ -102,7 +102,21 @@ def voice_engine() -> str:
     chosen = os.getenv("VA_VOICE_ENGINE", "").strip().lower()
     if chosen:
         return chosen
+    if _gemini_location_blocked and os.getenv("OPENAI_API_KEY"):
+        return "openai"
     return "gemini" if os.getenv("GEMINI_API_KEY") else "openai"
+
+
+# Gemini's public API refuses some server regions (e.g. Render Singapore) with "User location is not
+# supported". Once seen, this process sends calls to OpenAI Realtime instead of the slow relay.
+_gemini_location_blocked = False
+
+
+def mark_gemini_location_blocked() -> None:
+    global _gemini_location_blocked
+    if not _gemini_location_blocked:
+        print("[Factory] Gemini rejected this server's location; using OpenAI Realtime for calls")
+    _gemini_location_blocked = True
 
 
 def build_providers(employee, extras=None):

@@ -344,8 +344,19 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
             holder["session"] = realtime
             await realtime.attach(stream_sid, send, end)
             return realtime
-        print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
         await realtime.cancel()
+        if isinstance(realtime, GeminiLiveSession) and factory.voice_engine() == "openai":
+            # Gemini refused this server's region: retry this same call on OpenAI Realtime.
+            print("[WS] Gemini unavailable here; retrying the call on OpenAI Realtime")
+            ctx = ctx or _load_context(call_id)
+            realtime = _start_realtime(ctx)
+            if realtime is not None and await realtime.wait_ready(timeout=4.0):
+                holder["session"] = realtime
+                await realtime.attach(stream_sid, send, end)
+                return realtime
+            if realtime is not None:
+                await realtime.cancel()
+        print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
 
     ctx = ctx or _load_context(call_id)
     if ctx is None:

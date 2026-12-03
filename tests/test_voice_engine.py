@@ -32,3 +32,37 @@ def test_va_voice_engine_openai_overrides_the_gemini_default(env):
 def test_gemini_default_uses_the_live_voice_not_the_relay(env):
     env.setenv("GEMINI_API_KEY", "g")
     assert factory.use_realtime("standard", "outbound")
+
+
+@pytest.fixture
+def unblocked(monkeypatch):
+    monkeypatch.setattr(factory, "_gemini_location_blocked", False)
+
+
+def test_openai_takes_over_when_gemini_rejects_the_server_location(env, unblocked):
+    env.setenv("GEMINI_API_KEY", "g")
+    env.setenv("OPENAI_API_KEY", "o")
+    factory.mark_gemini_location_blocked()
+    assert factory.voice_engine() == "openai"
+    assert factory.use_realtime("standard", "outbound")
+
+
+def test_gemini_stays_when_location_blocked_but_no_openai_key(env, unblocked):
+    env.setenv("GEMINI_API_KEY", "g")
+    factory.mark_gemini_location_blocked()
+    assert factory.voice_engine() == "gemini"
+
+
+def test_explicit_engine_choice_wins_over_location_block(env, unblocked):
+    env.setenv("GEMINI_API_KEY", "g")
+    env.setenv("OPENAI_API_KEY", "o")
+    env.setenv("VA_VOICE_ENGINE", "gemini")
+    factory.mark_gemini_location_blocked()
+    assert factory.voice_engine() == "gemini"
+
+
+def test_location_rejection_message_is_recognised():
+    from app.streaming.gemini_live_session import is_location_rejection
+
+    assert is_location_rejection(Exception("received 1007 User location is not supported for the API use."))
+    assert not is_location_rejection(Exception("connection reset"))
