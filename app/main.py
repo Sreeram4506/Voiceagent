@@ -172,14 +172,6 @@ def get_telephony() -> TelephonyProvider:
 @app.on_event("startup")
 def _startup() -> None:
     import traceback
-    from app.streaming.factory import is_production
-
-    if is_production():
-        gemini_backend = os.getenv("GEMINI_BACKEND", "developer").strip().lower()
-        if gemini_backend == "vertex" and not os.getenv("GOOGLE_CLOUD_PROJECT"):
-            raise RuntimeError("GOOGLE_CLOUD_PROJECT is required when GEMINI_BACKEND=vertex")
-        if gemini_backend != "vertex" and not os.getenv("GEMINI_API_KEY"):
-            raise RuntimeError("GEMINI_API_KEY is required when VA_ENVIRONMENT=production")
     try:
         print("[Startup] Initializing database...")
         init_db()

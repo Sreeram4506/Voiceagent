@@ -95,7 +95,7 @@ def _extras(db, employee: AIEmployee) -> dict:
 
 
 def _engine() -> str:
-    return "Google Gemini" if os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_BACKEND", "").strip().lower() == "vertex" else "OpenAI"
+    return "Google Gemini" if os.getenv("GEMINI_API_KEY") else "OpenAI"
 
 
 def _agent_block(db, employee: AIEmployee, extras: dict) -> dict:

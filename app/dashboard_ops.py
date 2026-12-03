@@ -252,8 +252,6 @@ def overview(request: Request):
         from app.dashboard import _auto_call_active, _auto_call_stats
 
         plivo = bool(os.getenv("PLIVO_AUTH_ID"))
-        from app.streaming.factory import is_production
-        production = is_production()
         tid_stats = _auto_call_stats.get(tid, {"total_dialed": 0, "remaining": 0})
         return {
             "kpis": {
@@ -275,11 +273,7 @@ def overview(request: Request):
             "pipeline": {
                 "plivo": {"ok": plivo, "label": "Plivo SIP Trunk" if plivo else "Mock telephony", "rtt_ms": 38 if plivo else 4},
                 "stt": {"ok": bool(os.getenv("OPENAI_API_KEY")), "label": "OpenAI Whisper STT", "ms": 210},
-                "llm": {
-                    "ok": bool(os.getenv("GOOGLE_CLOUD_PROJECT")) if production and os.getenv("GEMINI_BACKEND", "developer").strip().lower() == "vertex" else (bool(os.getenv("GEMINI_API_KEY")) if production else bool(os.getenv("OPENAI_API_KEY"))),
-                    "label": "Gemini Live" if production else "GPT-4o-mini",
-                    "ms": 380,
-                },
+                "llm": {"ok": bool(os.getenv("OPENAI_API_KEY")), "label": "GPT-4o-mini", "ms": 380},
                 "tts": {"ok": True, "label": "Piper TTS Telugu", "ms": 120},
             },
             "next_appointment": {

@@ -33,13 +33,7 @@ pytest -q
 
 Set `EXOTEL_ACCOUNT_SID`, `EXOTEL_API_KEY`, `EXOTEL_API_TOKEN`, `VA_CALLER_ID`, and `VA_CALLBACK_URL` to place real calls. Without them the mock telephony is used.
 
-For production, set `VA_ENVIRONMENT=production`. Calls use Gemini Live and are capped at five simultaneous calls per tenant across all campaigns and employees. The default Gemini Developer API backend needs `GEMINI_API_KEY`. If its public endpoint rejects the Render egress location, configure Gemini through Vertex AI instead:
-
-1. Enable the Vertex AI API in a Google Cloud project, grant the production service account permission to use Vertex AI, and provide its credentials to Render as an attached secret file.
-2. Set `GEMINI_BACKEND=vertex`, `GOOGLE_CLOUD_PROJECT=<project-id>`, `GOOGLE_CLOUD_LOCATION=asia-south1`, and `GOOGLE_APPLICATION_CREDENTIALS=<path-to-render-secret-file>` in the Render service environment.
-3. Keep `GEMINI_API_KEY` unset when using Vertex. Deploy and confirm the log shows `backend=vertex` and `[Gemini] session ready` on a test call.
-
-The Vertex backend uses the regional Gemini Live endpoint and Application Default Credentials. `asia-south1` is the Mumbai region supported by Gemini 3.8 Live.
+Calls are capped at four simultaneous calls per tenant across all campaigns and employees.
 
 ## Compliance note
 

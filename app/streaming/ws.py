@@ -135,7 +135,7 @@ def _start_realtime(ctx: CallContext | None) -> RealtimeSession | None:
         **_persona_settings(ctx),
     }
     if factory.voice_engine() == "gemini":
-        session = GeminiLiveSession(api_key=os.getenv("GEMINI_API_KEY", ""), model=GEMINI_MODEL, **call)
+        session = GeminiLiveSession(api_key=os.environ["GEMINI_API_KEY"], model=GEMINI_MODEL, **call)
     else:
         model = MODEL_BY_TIER.get(ctx.employee.voice_tier.value, MODEL)
         session = RealtimeSession(api_key=os.environ["OPENAI_API_KEY"], model=model, **call)
@@ -344,11 +344,8 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
             holder["session"] = realtime
             await realtime.attach(stream_sid, send, end)
             return realtime
-        await realtime.cancel()
-        if factory.voice_engine() == "gemini":
-            print("[WS] Gemini Live unavailable; Gemini fallback disabled, ending call")
-            raise RuntimeError("Gemini Live unavailable; refusing a non-Gemini fallback")
         print("[WS] realtime voice unavailable, falling back to the STT/LLM/TTS pipeline")
+        await realtime.cancel()
 
     ctx = ctx or _load_context(call_id)
     if ctx is None:
