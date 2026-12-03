@@ -17,6 +17,8 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 # Per-tenant auto-call state  (tenant_id -> value)
 STUCK_CALL_MINUTES = 30  # no real campaign call lasts this long
+# Simultaneous calls the auto-dialer keeps open per tenant (1-4); VA_AUTO_CALL_LINES lowers it.
+AUTO_CALL_LINES = min(4, max(1, int(os.getenv("VA_AUTO_CALL_LINES", "4") or 4)))
 _auto_call_active: dict[int, bool] = {}
 _auto_call_stats: dict[int, dict] = {}
 
@@ -425,13 +427,13 @@ def _auto_call_loop(tenant_id: int):
                     Call.tenant_id == tenant_id,
                     Call.status.in_([CallStatus.DIALING, CallStatus.CONNECTED])
                 ).count()
-                if in_flight >= 4:
+                if in_flight >= AUTO_CALL_LINES:
                     should_wait = True
                 else:
-                    batch = 4 - in_flight
+                    batch = AUTO_CALL_LINES - in_flight
                     emp = db.query(AIEmployee).filter(AIEmployee.tenant_id == tenant_id).first()
-                    if emp and emp.max_concurrency != 4:
-                        emp.max_concurrency = 4
+                    if emp and emp.max_concurrency != AUTO_CALL_LINES:
+                        emp.max_concurrency = AUTO_CALL_LINES
                         db.flush()
 
                     settings = get_settings()

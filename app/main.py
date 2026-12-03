@@ -30,6 +30,7 @@ from app.services.compliance import InMemoryDNDRegistry
 from app.services.scheduler import dispatch_due
 from app.dashboard import router as dashboard_router
 from app.dashboard_ops import ops as dashboard_ops_router
+from app.campaign_live import live as campaign_live_router
 from app.report import reports as reports_router
 from app.streaming.ws import discard_prepared, prepare_call, router as stream_router, stream_token
 from app.auth import (
@@ -47,6 +48,7 @@ app.include_router(router, prefix="/v1")
 app.include_router(stream_router)
 app.include_router(dashboard_router)
 app.include_router(dashboard_ops_router)
+app.include_router(campaign_live_router)
 app.include_router(reports_router)
 
 
