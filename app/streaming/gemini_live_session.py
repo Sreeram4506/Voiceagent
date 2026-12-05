@@ -121,9 +121,24 @@ class GeminiLiveSession(RealtimeSession):
     async def _run(self) -> None:
         try:
             headers = {"x-goog-api-key": self._api_key}
-            async with websockets.connect(GEMINI_URL, max_size=None, **{_HEADERS_KW: headers}) as ws:
+            proxy_url = os.getenv("VA_GEMINI_PROXY", "").strip()
+            if proxy_url:
+                # The public Gemini API geo-blocks some server regions (e.g. Render Singapore) with a
+                # 1007 "User location is not supported" close. Route the socket through a proxy in a
+                # supported region (VA_GEMINI_PROXY, e.g. http://host:port or socks5://host:port).
+                import ssl as _ssl
+                from python_socks.async_.asyncio import Proxy
+                _host = "generativelanguage.googleapis.com"
+                _sock = await Proxy.from_url(proxy_url).connect(dest_host=_host, dest_port=443)
+                _cm = websockets.connect(GEMINI_URL, max_size=None, sock=_sock,
+                                         ssl=_ssl.create_default_context(), server_hostname=_host,
+                                         **{_HEADERS_KW: headers})
+            else:
+                _cm = websockets.connect(GEMINI_URL, max_size=None, **{_HEADERS_KW: headers})
+            async with _cm as ws:
                 self._ws = ws
-                print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s model={self._model}")
+                print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s"
+                      f"{' via proxy' if proxy_url else ''} model={self._model}")
                 await self._send_json(self._setup_message())
                 async for raw in ws:
                     await self._on_message(json.loads(raw))
