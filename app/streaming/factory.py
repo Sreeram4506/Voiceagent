@@ -96,15 +96,16 @@ def use_realtime(voice_tier: str, mode: str) -> bool:
 
 
 def voice_engine() -> str:
-    """Which speech-to-speech service runs calls. Gemini Live is the default: on real calls it sounded the most
-    natural in Telugu. VA_VOICE_ENGINE=openai brings back OpenAI Realtime, which also runs calls when no
-    GEMINI_API_KEY is set, so a server without the key keeps its live voice instead of the slower relay."""
+    """Which speech-to-speech service runs calls. OpenAI Realtime is the default: Gemini Live's public API
+    refuses some server regions (e.g. Render Singapore) with "User location is not supported", which broke
+    production calls when Gemini was pinned. Opt back into Gemini where the region is supported with
+    VA_VOICE_ENGINE=gemini; VA_VOICE_ENGINE=openai forces OpenAI explicitly."""
     chosen = os.getenv("VA_VOICE_ENGINE", "").strip().lower()
     if chosen:
         return chosen
     if _gemini_location_blocked and os.getenv("OPENAI_API_KEY"):
         return "openai"
-    return "gemini" if os.getenv("GEMINI_API_KEY") else "openai"
+    return "openai" if os.getenv("OPENAI_API_KEY") else ("gemini" if os.getenv("GEMINI_API_KEY") else "openai")
 
 
 # Gemini's public API refuses some server regions (e.g. Render Singapore) with "User location is not
