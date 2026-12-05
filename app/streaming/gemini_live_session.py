@@ -127,8 +127,18 @@ class GeminiLiveSession(RealtimeSession):
                 # 1007 "User location is not supported" close. Route the socket through a proxy in a
                 # supported region (VA_GEMINI_PROXY, e.g. http://host:port or socks5://host:port).
                 import ssl as _ssl
+                from urllib.parse import urlsplit
                 from python_socks.async_.asyncio import Proxy
                 _host = "generativelanguage.googleapis.com"
+                try:
+                    _u = urlsplit(proxy_url)
+                    _ok = bool(_u.scheme and _u.hostname and _u.port)
+                except ValueError:
+                    _ok = False
+                if not _ok:
+                    raise ValueError(
+                        "VA_GEMINI_PROXY must be scheme://host:port with a numeric port, e.g. "
+                        "http://1.2.3.4:3128 or socks5://user:pass@1.2.3.4:1080 (url-encode special chars)")
                 _sock = await Proxy.from_url(proxy_url).connect(dest_host=_host, dest_port=443)
                 _cm = websockets.connect(GEMINI_URL, max_size=None, sock=_sock,
                                          ssl=_ssl.create_default_context(), server_hostname=_host,
