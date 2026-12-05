@@ -215,6 +215,7 @@ _MINI_LANGUAGE_STYLES = {
 _EVERYDAY_ENGLISH = {
     "te": "టైమ్, రేట్, బుక్, అపాయింట్‌మెంట్, లొకేషన్, డీటెయిల్స్, ఓకే, ఫ్రీ",
     "hi": "टाइम, रेट, बुक, अपॉइंटमेंट, लोकेशन, डिटेल्स, ओके, कन्फ़र्म, फ़्री",
+    "kn": "ಟೈಮ್, ರೇಟ್, ಬುಕ್, ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್, ಲೊಕೇಶನ್, ಡೀಟೇಲ್ಸ್, ಓಕೆ, ಕನ್ಫರ್ಮ್, ಫ್ರೀ",
 }
 _EVERYDAY_ENGLISH_DEFAULT = "time, rate, booking, appointment, location, details, OK"
 
@@ -365,6 +366,15 @@ _RESPECT_RULES = {
 
 _ENGLISH_RULE = "Speak simple, friendly Indian English. If the caller switches to another language, switch with them."
 
+# Follow the caller's language. The agent opens in its configured language, but a real bilingual
+# person follows whoever they are talking to. Appended to every language rule (full and mini).
+_FOLLOW_CALLER_LANGUAGE = (
+    "You open in {name}. But follow the caller: if they speak a full sentence to you in another "
+    "language (English, Hindi, Telugu, Kannada or Tamil), switch completely to that language and "
+    "keep speaking it like a local, until they switch again. Match the language they are actually "
+    "speaking, not the one you started in."
+)
+
 TONES = {
     "humanized": "Sound warm, relaxed and respectful, like a friendly local person who enjoys talking to people.",
     "professional": "Sound polished, calm and to the point, like a senior relationship manager. Keep reactions brief and skip small talk.",
@@ -434,6 +444,7 @@ def _mini_style(language: str, language_style: str, tone: str, address: str, spe
             city=_CITY_NAMES.get(language, "the area"),
             english_words=_EVERYDAY_ENGLISH.get(language, _EVERYDAY_ENGLISH_DEFAULT),
         )
+    rule = rule + " " + _FOLLOW_CALLER_LANGUAGE.format(name=LANGUAGE_NAMES.get(language, "your language"))
     samples = _SAMPLE_PHRASES.get(language)
     if language_style == "english_heavy":
         samples = _SAMPLE_PHRASES_ENGLISH_HEAVY.get(language, samples)
@@ -534,6 +545,7 @@ class RealtimeSession:
                 examples = _EXAMPLE_LINES.get(language, "")
                 if examples:
                     rule += examples
+        rule = rule + " " + _FOLLOW_CALLER_LANGUAGE.format(name=LANGUAGE_NAMES.get(language, "your language"))
         reactions, respect, spoken_example = _SPEECH.get(language, _SPEECH["en"])
         if self._caller_name:
             address = (

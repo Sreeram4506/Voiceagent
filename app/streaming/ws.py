@@ -17,6 +17,7 @@ from app.services.call_engine import CallResult, finalize_call
 from app.streaming.call_recorder import save_recording
 from app.streaming import factory
 from app.streaming.audio import FRAME_MS
+from app.streaming.clear_voice_session import ClearVoiceSession
 from app.streaming.gemini_live_session import GEMINI_MODEL, GeminiLiveSession
 from app.streaming.memory import load_memory, memory_to_prompt, update_memory
 from app.streaming.protocol import parse_event
@@ -138,7 +139,9 @@ def _start_realtime(ctx: CallContext | None) -> RealtimeSession | None:
         session = GeminiLiveSession(api_key=os.environ["GEMINI_API_KEY"], model=GEMINI_MODEL, **call)
     else:
         model = MODEL_BY_TIER.get(ctx.employee.voice_tier.value, MODEL)
-        session = RealtimeSession(api_key=os.environ["OPENAI_API_KEY"], model=model, **call)
+        # "clear": Realtime writes the reply and gpt-4o-mini-tts speaks it (clearer Telugu, ~0.7 s later).
+        kind = ClearVoiceSession if ctx.extras.get("voice_engine") == "clear" else RealtimeSession
+        session = kind(api_key=os.environ["OPENAI_API_KEY"], model=model, **call)
     session.connect()
     return session
 
