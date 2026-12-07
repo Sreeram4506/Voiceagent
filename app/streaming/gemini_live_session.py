@@ -16,6 +16,7 @@ import numpy as np
 import websockets
 from scipy.signal import firwin, lfilter
 
+from app.streaming import vertex_auth
 from app.streaming.echo_gate import frame_levels
 from app.streaming.protocol import clear_message
 from app.streaming.realtime_cost import GeminiUsage
@@ -34,6 +35,21 @@ LANGUAGE_CODES = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN", "ta": "ta-IN", "k
 def is_location_rejection(error: Exception) -> bool:
     """Gemini's public API closes the socket this way when the server's region is not supported."""
     return "location is not supported" in str(error).lower()
+
+
+def _camel(key: str) -> str:
+    head, *rest = key.split("_")
+    return head + "".join(word[:1].upper() + word[1:] for word in rest)
+
+
+def camel_keys(value):
+    """Vertex may reply with snake_case field names (setup_complete, server_content); the public API
+    uses camelCase. Normalise to camelCase, leaving tool-call arguments exactly as the model wrote them."""
+    if isinstance(value, list):
+        return [camel_keys(item) for item in value]
+    if isinstance(value, dict):
+        return {_camel(key): (item if key == "args" else camel_keys(item)) for key, item in value.items()}
+    return value
 
 
 def _gemini_schema(schema: dict) -> dict:
@@ -121,7 +137,13 @@ class GeminiLiveSession(RealtimeSession):
     async def _run(self) -> None:
         try:
             headers = {"x-goog-api-key": self._api_key}
-            proxy_url = os.getenv("VA_GEMINI_PROXY", "").strip()
+            url = GEMINI_URL
+            if vertex_auth.enabled():
+                # Google Cloud Vertex AI: regional endpoint, no location check, OAuth token instead of a key.
+                token = await asyncio.to_thread(vertex_auth.access_token)
+                headers = {"Authorization": f"Bearer {token}"}
+                url = vertex_auth.url()
+            proxy_url = "" if vertex_auth.enabled() else os.getenv("VA_GEMINI_PROXY", "").strip()
             if proxy_url:
                 # The public Gemini API geo-blocks some server regions (e.g. Render Singapore) with a
                 # 1007 "User location is not supported" close. Route the socket through a proxy in a
@@ -144,11 +166,12 @@ class GeminiLiveSession(RealtimeSession):
                                          ssl=_ssl.create_default_context(), server_hostname=_host,
                                          **{_HEADERS_KW: headers})
             else:
-                _cm = websockets.connect(GEMINI_URL, max_size=None, **{_HEADERS_KW: headers})
+                _cm = websockets.connect(url, max_size=None, **{_HEADERS_KW: headers})
             async with _cm as ws:
                 self._ws = ws
+                backend = f"vertex/{vertex_auth.location()}" if vertex_auth.enabled() else "developer"
                 print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s"
-                      f"{' via proxy' if proxy_url else ''} model={self._model}")
+                      f"{' via proxy' if proxy_url else ''} model={self._model} backend={backend}")
                 await self._send_json(self._setup_message())
                 async for raw in ws:
                     await self._on_message(json.loads(raw))
@@ -175,7 +198,7 @@ class GeminiLiveSession(RealtimeSession):
             speech["languageCode"] = code
             transcription = {"languageCodes": [code]}
         return {"setup": {
-            "model": f"models/{self._model}",
+            "model": vertex_auth.model_path(self._model) if vertex_auth.enabled() else f"models/{self._model}",
             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech},
             "systemInstruction": {"parts": [{"text": self._instructions}]},
             "tools": [{"functionDeclarations": FUNCTIONS}],
@@ -197,6 +220,7 @@ class GeminiLiveSession(RealtimeSession):
         await self._send_json({"clientContent": {"turns": [turn], "turnComplete": True}})
 
     async def _on_message(self, message: dict) -> None:
+        message = camel_keys(message)
         if "setupComplete" in message and not self._ready.is_set():
             self._ready.set()
             print(f"[Gemini] session ready at {time.monotonic() - self._t0:.2f}s voice={self._voice}")

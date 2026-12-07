@@ -119,7 +119,7 @@ def _persona_settings(ctx: CallContext) -> dict:
     }
 
 
-def _start_realtime(ctx: CallContext | None) -> RealtimeSession | None:
+def _start_realtime(ctx: CallContext | None, engine: str | None = None) -> RealtimeSession | None:
     if ctx is None or not factory.use_realtime(ctx.employee.voice_tier.value, ctx.mode):
         return None
     call = {
@@ -134,8 +134,8 @@ def _start_realtime(ctx: CallContext | None) -> RealtimeSession | None:
         "memory_context": ctx.memory_context,
         **_persona_settings(ctx),
     }
-    if factory.voice_engine() == "gemini":
-        session = GeminiLiveSession(api_key=os.environ["GEMINI_API_KEY"], model=GEMINI_MODEL, **call)
+    if (engine or factory.voice_engine()) == "gemini":
+        session = GeminiLiveSession(api_key=os.getenv("GEMINI_API_KEY", ""), model=GEMINI_MODEL, **call)
     else:
         model = MODEL_BY_TIER.get(ctx.employee.voice_tier.value, MODEL)
         session = RealtimeSession(api_key=os.environ["OPENAI_API_KEY"], model=model, **call)
@@ -345,11 +345,12 @@ async def _open_session(call_id: int, stream_sid: str, websocket: WebSocket) -> 
             await realtime.attach(stream_sid, send, end)
             return realtime
         await realtime.cancel()
-        if isinstance(realtime, GeminiLiveSession) and factory.voice_engine() == "openai":
-            # Gemini refused this server's region: retry this same call on OpenAI Realtime.
-            print("[WS] Gemini unavailable here; retrying the call on OpenAI Realtime")
+        if isinstance(realtime, GeminiLiveSession) and os.getenv("OPENAI_API_KEY"):
+            # Gemini failed (region refused, Vertex credentials, outage): retry this same call on
+            # OpenAI Realtime rather than the slower STT/LLM/TTS relay.
+            print("[WS] Gemini unavailable; retrying the call on OpenAI Realtime")
             ctx = ctx or _load_context(call_id)
-            realtime = _start_realtime(ctx)
+            realtime = _start_realtime(ctx, engine="openai")
             if realtime is not None and await realtime.wait_ready(timeout=4.0):
                 holder["session"] = realtime
                 await realtime.attach(stream_sid, send, end)
