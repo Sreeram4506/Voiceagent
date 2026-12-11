@@ -26,6 +26,42 @@ from app.streaming.realtime_session import (
 
 GEMINI_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 GEMINI_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+# Proactive audio is served only on the v1alpha endpoint of the public API.
+GEMINI_URL_EXPRESSIVE = GEMINI_URL.replace(".v1beta.", ".v1alpha.")
+
+# How the voice should carry itself, for native-audio Gemini. Not for the professional style, which keeps
+# one calm, steady voice (call 120). No filler words: they made calls sound worse (humanize.md, 2026-11-18).
+_VOICE_DELIVERY = """# Talk with them, not at them
+- REACT TO WHAT THEY JUST SAID FIRST, IN YOUR OWN WORDS. If they ask anything, even off topic (where you are, a film, a joke), answer it in one easy line like a person would, then come back to your topic only if it fits.
+- If they say several things at once, pick up each one briefly; never skip a question or a worry they raised.
+- Lines quoted in your brief show the mood, not a script: NEVER RECITE THEM WORD FOR WORD OR ONE AFTER ANOTHER. Say something in that spirit only when it fits the moment.
+- Never say the same sentence twice in a call; if they ask again, say it differently or more simply.
+- If what you heard makes no sense, say so casually and ask again; never answer something they did not say.
+- A chatty caller is a good sign: chat back briefly and warmly. Only say goodbye when they want to end the call.
+- Stay in the call's language for the whole call. Never switch because a word or accent sounded like another language; switch only if they clearly speak whole sentences in it.
+
+# How your voice sounds
+- Talk like a real person on the phone, never like someone reading: natural rises and falls, words flowing into each other the way people really speak.
+- Let your pace follow the meaning: easy parts a little quicker, a tiny pause just before a day, time or price so it lands.
+- Show feeling with your voice, not with extra words: brighter when they agree, softer and slower when they are worried or busy, a short natural laugh only if they joke.
+- Before answering something tricky, a brief silent pause is fine; never fill it with "uh" or "hmm".
+- Show you listened by picking up their own words in your answer, not with a stock "okay".
+- Keep the same voice, accent and age for the whole call."""
+_STEADY_STYLES = {"professional"}
+
+
+def expressive() -> bool:
+    """Ignoring noise and filler sounds (proactive audio). On by default on the public API; on Vertex only
+    with GEMINI_EXPRESSIVE=1 until verified there. GEMINI_EXPRESSIVE=0 turns them off everywhere."""
+    setting = os.getenv("GEMINI_EXPRESSIVE", "").strip()
+    if setting in ("0", "1"):
+        return setting == "1"
+    return not vertex_auth.enabled()
+
+
+def gemini_url() -> str:
+    """The public API endpoint: v1alpha when the expressive settings are on."""
+    return GEMINI_URL_EXPRESSIVE if expressive() else GEMINI_URL
 # Sulafat: picked by the owner on 2026-11-26 from all 30 Gemini voices; clearly female (~229 Hz) and among the
 # steadiest. Gacrux, the earlier pick, measures about 127 Hz and sounded like a man on the phone.
 GEMINI_VOICES = {"female": "Sulafat", "male": "Charon"}
@@ -89,8 +125,10 @@ class Downsampler:
 
 
 class GeminiLiveSession(RealtimeSession):
-    def __init__(self, *args, voice_gender: str = "female", **kwargs):
-        super().__init__(*args, voice_gender=voice_gender, **kwargs)
+    def __init__(self, *args, voice_gender: str = "female", speaking_style: str = "humanized", **kwargs):
+        super().__init__(*args, voice_gender=voice_gender, speaking_style=speaking_style, **kwargs)
+        if speaking_style not in _STEADY_STYLES:
+            self._instructions = f"{self._instructions}\n\n{_VOICE_DELIVERY}"
         self._voice = GEMINI_VOICES.get(voice_gender, GEMINI_VOICES["female"])
         self.usage = GeminiUsage()
         self._downsample = Downsampler()
@@ -137,7 +175,7 @@ class GeminiLiveSession(RealtimeSession):
     async def _run(self) -> None:
         try:
             headers = {"x-goog-api-key": self._api_key}
-            url = GEMINI_URL
+            url = gemini_url()
             if vertex_auth.enabled():
                 # Google Cloud Vertex AI: regional endpoint, no location check, OAuth token instead of a key.
                 token = await asyncio.to_thread(vertex_auth.access_token)
@@ -162,7 +200,7 @@ class GeminiLiveSession(RealtimeSession):
                         "VA_GEMINI_PROXY must be scheme://host:port with a numeric port, e.g. "
                         "http://1.2.3.4:3128 or socks5://user:pass@1.2.3.4:1080 (url-encode special chars)")
                 _sock = await Proxy.from_url(proxy_url).connect(dest_host=_host, dest_port=443)
-                _cm = websockets.connect(GEMINI_URL, max_size=None, sock=_sock,
+                _cm = websockets.connect(url, max_size=None, sock=_sock,
                                          ssl=_ssl.create_default_context(), server_hostname=_host,
                                          **{_HEADERS_KW: headers})
             else:
@@ -171,7 +209,8 @@ class GeminiLiveSession(RealtimeSession):
                 self._ws = ws
                 backend = f"vertex/{vertex_auth.location()}" if vertex_auth.enabled() else "developer"
                 print(f"[Gemini] connected at {time.monotonic() - self._t0:.2f}s"
-                      f"{' via proxy' if proxy_url else ''} model={self._model} backend={backend}")
+                      f"{' via proxy' if proxy_url else ''} model={self._model} backend={backend}"
+                      f" expressive={expressive()}")
                 await self._send_json(self._setup_message())
                 async for raw in ws:
                     await self._on_message(json.loads(raw))
@@ -197,9 +236,16 @@ class GeminiLiveSession(RealtimeSession):
         if code:
             speech["languageCode"] = code
             transcription = {"languageCodes": [code]}
+        generation = {"responseModalities": ["AUDIO"], "speechConfig": speech}
+        extra = {}
+        if expressive():
+            # Stays quiet for noise, side talk and "mm" sounds instead of replying to them. Emotion-aware
+            # replies (enableAffectiveDialog) are not used: gemini-3.8-live rejects every request with 1007.
+            extra["proactivity"] = {"proactiveAudio": True}
         return {"setup": {
             "model": vertex_auth.model_path(self._model) if vertex_auth.enabled() else f"models/{self._model}",
-            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech},
+            "generationConfig": generation,
+            **extra,
             "systemInstruction": {"parts": [{"text": self._instructions}]},
             "tools": [{"functionDeclarations": FUNCTIONS}],
             "realtimeInputConfig": {"automaticActivityDetection": {

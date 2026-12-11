@@ -159,6 +159,12 @@
 - **2026-11-26, a more professional voice:** the professional style also asks for complete, respectful sentences with no slang or exclamations. Six Gemini female voices rendered the same sales call; pitch steadiness was about the same for all (10–13 semitones), and temperature 0.6 did not make any steadier. The owner picked `Gacrux` (deep and mature, ~136 Hz against Kore's ~216 Hz) by ear.
 - **2026-11-26, Gacrux sounded male:** on production call 238 the owner heard Gacrux as a man's voice. Recorded all 30 Gemini voices with the same lines: Gacrux measures ~127 Hz, in the male range with 15 others (112–152 Hz); ten are clearly female (205–235 Hz). The owner tried `Aoede` (~178 Hz), then settled on `Sulafat` (~229 Hz, among the steadiest) by ear. Check a voice's pitch before choosing it.
 
+- **2026-12-08, Gemini expressive settings and voice delivery:**
+  - Proactive audio (`proactivity.proactiveAudio`, v1alpha endpoint) is on by default on the public API, so Gemini stays quiet for noise, side talk and "mm" sounds. `GEMINI_EXPRESSIVE=0` turns it off; on Vertex it is off until tested (`GEMINI_EXPRESSIVE=1`).
+  - Emotion-aware replies (`enableAffectiveDialog`) cannot be used: `gemini-3.8-live` accepts the setup, then closes with 1007 "invalid argument" on the first message, with or without language codes. Call 386 went silent because of it.
+  - Humanized, casual and energetic agents get a Gemini-only "How your voice sounds" section (natural rises and falls, pace that follows the meaning, feeling in the voice not in extra words, silent pause instead of "uh", picking up the caller's words). Professional keeps its steady voice.
+  - Real calls 385 (before) and 387 (after): the transcript of 387 is no better. The agent answered a misheard line ("Thank you, WhatsApp" → "నేను బాగున్నాను"), skipped the caller's request for a number to give the price, used "అందిస్తున్నాము", and ended on a checking question. Judge the voice delivery by ear from the recordings.
+
 ## Sources
 
 - [OpenAI: Realtime prompting guide](https://developers.openai.com/cookbook/examples/realtime_prompting_guide)

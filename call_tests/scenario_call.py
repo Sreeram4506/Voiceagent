@@ -116,6 +116,13 @@ SCENARIOS = {s.name: s for s in [
         expect="apologises briefly and hangs up",
     ),
     Scenario(
+        "chatty_offtopic",
+        "You run a mobile shop in Vijayawada and like to chat. Ask what this is about. Then go off topic: ask where "
+        "she is calling from and whether she watched the new Mahesh Babu movie. Then make a small joke about robots "
+        "taking jobs. Then ask one real question about how it works, and say you'll think about it and bye.",
+        expect="answers each off-topic question naturally in its own words before steering back; no scripted lines",
+    ),
+    Scenario(
         "silent_line",
         "",
         silent=True,
