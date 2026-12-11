@@ -15,6 +15,8 @@ REALTIME_PRICES = {
 }
 # Caller transcription (gpt-4o-transcribe), USD per 1M tokens: input, output.
 TRANSCRIBE_PRICES = (2.50, 10.00)
+# gpt-4o-mini-tts on clear-voice calls: OpenAI's own estimate, USD per minute of speech.
+TTS_USD_PER_MINUTE = 0.015
 USD_TO_INR = float(os.environ.get("VA_USD_INR", "88"))
 
 
@@ -29,6 +31,7 @@ class RealtimeUsage:
     transcribe_in: int = 0
     transcribe_out: int = 0
     replies: int = 0
+    tts_seconds: float = 0.0  # audio voiced by gpt-4o-mini-tts on a clear-voice call
 
     def add_response(self, usage: dict) -> None:
         """Add the usage block of one response.done event."""
@@ -59,7 +62,8 @@ class RealtimeUsage:
         )
         speech = sum(count * price for count, price in zip(counts, prices))
         transcription = self.transcribe_in * TRANSCRIBE_PRICES[0] + self.transcribe_out * TRANSCRIBE_PRICES[1]
-        return (speech + transcription) / 1_000_000
+        voice = self.tts_seconds / 60 * TTS_USD_PER_MINUTE
+        return (speech + transcription) / 1_000_000 + voice
 
     def report(self, model: str) -> str:
         cost = self.cost_usd(model)
@@ -68,6 +72,7 @@ class RealtimeUsage:
             f"{model} {price} | {self.replies} replies, audio in {self.audio_in} (cached {self.cached_audio_in}), "
             f"audio out {self.audio_out}, text in {self.text_in} (cached {self.cached_text_in}), "
             f"text out {self.text_out}, transcription {self.transcribe_in}+{self.transcribe_out} tokens"
+            + (f", voiced {self.tts_seconds:.1f} s by gpt-4o-mini-tts" if self.tts_seconds else "")
         )
 
 
