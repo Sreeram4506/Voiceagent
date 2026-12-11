@@ -95,7 +95,9 @@ def _extras(db, employee: AIEmployee) -> dict:
 
 
 def _engine() -> str:
-    return "Google Gemini" if os.getenv("GEMINI_API_KEY") else "OpenAI"
+    from app.streaming import factory
+
+    return "Google Gemini" if factory.voice_engine() == "gemini" and factory.gemini_available() else "OpenAI"
 
 
 def _agent_block(db, employee: AIEmployee, extras: dict) -> dict:

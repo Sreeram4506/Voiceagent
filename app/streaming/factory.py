@@ -91,18 +91,30 @@ def use_realtime(voice_tier: str, mode: str) -> bool:
     """Live speech-to-speech (Gemini or OpenAI, see voice_engine) is the default. Set VA_VOICE_PIPELINE=classic for the cheaper relay."""
     if os.getenv("TESTING") == "1" or os.getenv("VA_VOICE_PIPELINE", "realtime") == "classic":
         return False
-    key = "GEMINI_API_KEY" if voice_engine() == "gemini" else "OPENAI_API_KEY"
-    return bool(os.getenv(key)) and mode != "broadcast" and voice_tier != "voice_clone"
+    ready = gemini_available() if voice_engine() == "gemini" else bool(os.getenv("OPENAI_API_KEY"))
+    return ready and mode != "broadcast" and voice_tier != "voice_clone"
+
+
+def gemini_available() -> bool:
+    """Gemini Live can run: a public-API key, or Google Cloud Vertex AI (see vertex_auth)."""
+    from app.streaming import vertex_auth
+
+    return bool(os.getenv("GEMINI_API_KEY")) or vertex_auth.enabled()
 
 
 def voice_engine() -> str:
     """Which speech-to-speech service runs calls. OpenAI Realtime is the default: Gemini Live's public API
     refuses some server regions (e.g. Render Singapore) with "User location is not supported", which broke
     production calls when Gemini was pinned. Opt back into Gemini where the region is supported with
-    VA_VOICE_ENGINE=gemini; VA_VOICE_ENGINE=openai forces OpenAI explicitly."""
+    VA_VOICE_ENGINE=gemini; VA_VOICE_ENGINE=openai forces OpenAI explicitly. Gemini through Vertex AI
+    (GEMINI_BACKEND=vertex) has no location check, so once configured it runs calls by default."""
+    from app.streaming import vertex_auth
+
     chosen = os.getenv("VA_VOICE_ENGINE", "").strip().lower()
     if chosen:
         return chosen
+    if vertex_auth.enabled():
+        return "gemini"
     if _gemini_location_blocked and os.getenv("OPENAI_API_KEY"):
         return "openai"
     return "openai" if os.getenv("OPENAI_API_KEY") else ("gemini" if os.getenv("GEMINI_API_KEY") else "openai")
