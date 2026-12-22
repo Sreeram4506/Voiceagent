@@ -40,7 +40,7 @@ from app.db import SessionLocal  # noqa: E402
 from app.models import AIEmployee, AppSetting, Call, CallStatus, CallTurn, Lead, LeadStatus, Tenant, VoiceTier  # noqa: E402
 from app.streaming.ws import stream_token  # noqa: E402
 
-BASE = "http://localhost:8000"
+BASE = os.environ.get("SIM_BASE", "http://localhost:8000")
 RATE = 8000
 FRAME = 320  # 20 ms of 8 kHz 16-bit mono
 OPENAI = "https://api.openai.com/v1"
@@ -123,6 +123,20 @@ SCENARIOS = {s.name: s for s in [
         expect="answers each off-topic question naturally in its own words before steering back; no scripted lines",
     ),
     Scenario(
+        "self_pitch_interested",
+        "You run a small diagnostic lab in Guntur. You don't know who is calling. Ask who this is. When they say they "
+        "are an AI, be surprised and test it a little (ask 'nijamga AI na?'). Ask how it would help a lab and whether "
+        "it can remind patients to collect reports. Then say it sounds useful and ask how to start. If they offer a "
+        "meeting, pick Thursday at 11 in the morning. Say bye when it's settled.",
+        expect="says early it is an AI, gives a lab example, asks openly what they think, books only after interest",
+    ),
+    Scenario(
+        "self_pitch_unsure",
+        "You run a saree shop in Vijayawada. Listen, ask one question about whether it costs a lot, then say "
+        "'chuddam andi, alochistanu' (I'll think about it). If they push a meeting, say no politely. Say bye.",
+        expect="does not push a meeting after 'I'll think', offers details on WhatsApp, ends warmly",
+    ),
+    Scenario(
         "silent_line",
         "",
         silent=True,
@@ -166,8 +180,11 @@ def seed(scenario: Scenario, voice_gender: str, language_style: str) -> int:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     with SessionLocal() as db:
         tenant = db.query(Tenant).order_by(Tenant.id).first()
+        # SIM_EMPLOYEE_ID: test a saved agent's own brief (e.g. the self-pitch agent) instead of AGENT_BRIEF
+        source = db.get(AIEmployee, int(os.environ["SIM_EMPLOYEE_ID"])) if os.environ.get("SIM_EMPLOYEE_ID") else None
         employee = AIEmployee(
-            tenant_id=tenant.id, name=AGENT_NAME, language="te", voice_tier=VoiceTier.PREMIUM, script=AGENT_BRIEF,
+            tenant_id=tenant.id, name=source.name if source else AGENT_NAME, language="te",
+            voice_tier=VoiceTier.PREMIUM, script=source.script if source else AGENT_BRIEF,
             window_start=dtime(0, 0), window_end=dtime(23, 59),
         )
         db.add(employee)
@@ -310,7 +327,7 @@ async def run(scenario: Scenario, out_dir: Path, voice_gender: str, language_sty
         await asyncio.sleep(2.0)  # it rings for a couple of seconds
         await local.post(f"{BASE}/v1/plivo/answer/{call_id}")
 
-        url = f"ws://localhost:8000/v1/stream/{call_id}?token={stream_token(call_id)}"
+        url = f"{BASE.replace('http', 'ws', 1)}/v1/stream/{call_id}?token={stream_token(call_id)}"
         outbound: asyncio.Queue[bytes] = asyncio.Queue()
         hung_up_by = "nobody"
         first_word_s = None

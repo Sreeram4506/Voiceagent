@@ -62,3 +62,6 @@ call_tests/scenarios/
 
 # Call recordings (customer audio, never commit)
 recordings/
+
+# call reports hold customer names and numbers
+reports/

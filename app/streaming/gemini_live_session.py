@@ -18,7 +18,8 @@ from scipy.signal import firwin, lfilter
 
 from app.streaming import vertex_auth
 from app.streaming.echo_gate import frame_levels
-from app.streaming.protocol import clear_message
+from app.streaming.backchannel import ListeningCue, clips
+from app.streaming.protocol import clear_message, media_message
 from app.streaming.realtime_cost import GeminiUsage
 from app.streaming.realtime_session import (
     _HEADERS_KW, END_OF_TURN_SILENCE_MS, GOODBYE_ASK, TOOLS, RealtimeSession, is_goodbye,
@@ -44,9 +45,30 @@ _VOICE_DELIVERY = """# Talk with them, not at them
 - Talk like a real person on the phone, never like someone reading: natural rises and falls, words flowing into each other the way people really speak.
 - Let your pace follow the meaning: easy parts a little quicker, a tiny pause just before a day, time or price so it lands.
 - Show feeling with your voice, not with extra words: brighter when they agree, softer and slower when they are worried or busy, a short natural laugh only if they joke.
-- Before answering something tricky, a brief silent pause is fine; never fill it with "uh" or "hmm".
-- Show you listened by picking up their own words in your answer, not with a stock "okay".
-- Keep the same voice, accent and age for the whole call."""
+- Before answering something tricky, a brief silent pause is fine; never fill it with "uh" or "umm".
+- Show you listened by picking up their own words in your answer, not just a bare "okay" on its own.
+- Keep the same voice, accent and age for the whole call.
+
+# Taking turns like a person
+- If they stop in the middle of a thought (an unfinished sentence, "అంటే...", "and...", a number half said), stay silent and let them finish; don't reply yet.
+- While you are talking, a short "హా", "ఓకే", "సరే", "hmm" or "అవును" from them only means they are listening: carry on with what you were saying, never stop or start over. Stop only when they really start saying something.
+- If their voice broke up or the line cut out, say sorry warmly and ask again, for example "సారీ అండి, line కొంచెం break అయింది, ఇంకోసారి చెప్తారా?"; never pretend you heard.
+- After you ask a question, stop and wait for their answer; never answer it yourself."""
+# Spoken reactions a Telugu speaker really uses on the phone, mixing Telugu and English the way people do.
+# These are reactions to what was said, not "uh/umm" fillers (those still made calls worse, 2026-11-18).
+_TELUGU_REACTIONS = """# Sound like a real Telugu speaker: react first, Telugu and English mixed
+- This replaces the "small reaction only now and then" rule above. Start most replies with a short, natural reaction to what they just said, the way people in Hyderabad or Vijayawada really talk on the phone, then say your point. Mix Telugu and English words freely.
+- Pick the reaction that fits the feeling, for example:
+  - surprise or interest: "ఓహ్ అవునా?", "అవునా అండి?", "oh really, అలాగా?", "ఓ నిజమా?"
+  - agreeing or following along: "ఓకే ఓకే", "హా హా, కరెక్ట్ అండి", "అవును అవును", "హా, అర్థమైంది"
+  - good news or a nice detail: "ఓకే ఓకే, నైస్ అండి!", "వావ్, సూపర్ అండి", "అది చాలా బాగుంది"
+  - a problem, loss or worry: "అయ్యో, అవునా?", "అది చాలా బాధగా అనిపిస్తుంది నాకు", "అయ్యో, పాపం అండి", "అర్థమైంది అండి, కష్టమే"
+  - taking a moment: "హ్మ్, ఓకే...", "సరే సరే", "అలాగా..."
+  - moving on with a question: "ఓకే అండి, మరి...", "సరే, అయితే చెప్పండి...", "మీరు ఏ type of service కోసం check చేస్తున్నారు?"
+- Use a different reaction each time; never the same one twice in a row, and never more than one at the start of a reply.
+- Keep reactions short and warm, said with real feeling in the voice; skip one when a direct answer fits better.
+- Use simple spoken words (అండి, సరే, ఓకే, కరెక్ట్, actually, nice, problem లేదు), never bookish Telugu."""
+
 _STEADY_STYLES = {"professional"}
 
 
@@ -104,6 +126,16 @@ def _function(tool: dict) -> dict:
 
 
 FUNCTIONS = [_function(tool) for tool in TOOLS]
+# Speech must last this long before it counts as the caller starting to talk, so a quick "haan" does not.
+SPEECH_START_PADDING_MS = int(os.environ.get("VA_SPEECH_START_PADDING_MS", "400"))
+# Only these models accept emotion awareness (probed 2026-12-20; gemini-3.8-live and gemini-4-live refuse it).
+_EMOTION_MODELS = ("native-audio",)
+
+
+def supports_emotion(model: str) -> bool:
+    return any(tag in model for tag in _EMOTION_MODELS)
+
+
 CALLER_VOICE_LEVEL = 500.0  # frame RMS above line hiss (~50-200): the caller is talking
 HANG_UP_WAIT_SECONDS = 5.0  # how long to wait for the model to finish its goodbye after end_call
 
@@ -129,6 +161,8 @@ class GeminiLiveSession(RealtimeSession):
         super().__init__(*args, voice_gender=voice_gender, speaking_style=speaking_style, **kwargs)
         if speaking_style not in _STEADY_STYLES:
             self._instructions = f"{self._instructions}\n\n{_VOICE_DELIVERY}"
+            if self._language == "te":
+                self._instructions = f"{self._instructions}\n\n{_TELUGU_REACTIONS}"
         self._voice = GEMINI_VOICES.get(voice_gender, GEMINI_VOICES["female"])
         self.usage = GeminiUsage()
         self._downsample = Downsampler()
@@ -137,6 +171,10 @@ class GeminiLiveSession(RealtimeSession):
         self._turn_done = asyncio.Event()
         self._turn_text = ""  # what the agent has said in the reply now being spoken
         self._turn_cut_off = False  # the caller interrupted that reply
+        # Short "హ్మ్ / హా" sounds while the caller talks for a while; not for the calm professional style.
+        listening = os.getenv("VA_LISTENING_SOUNDS", "1") != "0" and speaking_style not in _STEADY_STYLES
+        self._cue = ListeningCue()
+        self._cue_clips = clips(voice_gender, self._language) if listening else ()
 
     @property
     def turns(self) -> list[tuple[str, str]]:
@@ -163,10 +201,16 @@ class GeminiLiveSession(RealtimeSession):
             # Only the agent's own voice coming back. Gemini bills every second of audio it is sent and
             # re-bills it as context on each later reply, so silence here is not worth sending.
             return
-        if heard and frame_levels(heard).max() >= CALLER_VOICE_LEVEL:
+        now = time.monotonic()
+        loud = bool(heard) and frame_levels(heard).max() >= CALLER_VOICE_LEVEL
+        if loud:
             # Gemini sends the caller's words only after they stop, so without this the "are you still
             # there?" check fires while they are mid-sentence.
-            self._quiet_since = time.monotonic()
+            self._quiet_since = now
+        if self._cue_clips:
+            self._cue.hear(loud, now)
+            if self._cue.due(now, agent_busy=self._responding or now < self._play_until):
+                await self._listening_sound()
         audio = {"data": base64.b64encode(heard).decode(), "mimeType": "audio/pcm;rate=8000"}
         await self._send_json({"realtimeInput": {"audio": audio}})
 
@@ -237,6 +281,9 @@ class GeminiLiveSession(RealtimeSession):
             speech["languageCode"] = code
             transcription = {"languageCodes": [code]}
         generation = {"responseModalities": ["AUDIO"], "speechConfig": speech}
+        if expressive() and supports_emotion(self._model):
+            # Hears the caller's mood in their voice and answers in a matching tone.
+            generation["enableAffectiveDialog"] = True
         extra = {}
         if expressive():
             # Stays quiet for noise, side talk and "mm" sounds instead of replying to them. Emotion-aware
@@ -249,7 +296,11 @@ class GeminiLiveSession(RealtimeSession):
             "systemInstruction": {"parts": [{"text": self._instructions}]},
             "tools": [{"functionDeclarations": FUNCTIONS}],
             "realtimeInputConfig": {"automaticActivityDetection": {
-                "silenceDurationMs": END_OF_TURN_SILENCE_MS, "prefixPaddingMs": 300}},
+                "silenceDurationMs": END_OF_TURN_SILENCE_MS, "prefixPaddingMs": SPEECH_START_PADDING_MS,
+                # Low start sensitivity plus the padding: a short "haan" or "ok" while the agent talks is
+                # not taken as the caller cutting in. Low end sensitivity: a thinking pause is not the end.
+                "startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
+                "endOfSpeechSensitivity": "END_SENSITIVITY_LOW"}},
             "inputAudioTranscription": transcription,
             "outputAudioTranscription": transcription,
         }}
@@ -324,6 +375,17 @@ class GeminiLiveSession(RealtimeSession):
             self.recorder.cut_agent(self._play_until)
         with suppress(RuntimeError, OSError):
             await self._send(clear_message(self.stream_sid))
+
+    async def _listening_sound(self) -> None:
+        """Play a short "హ్మ్" to the caller mid-turn. It does not count as the agent speaking, so the echo
+        gate keeps passing the caller's voice through and the model's turn-taking is untouched."""
+        pcm = self._cue.pick(self._cue_clips)
+        if pcm is None or self._send is None:
+            return
+        if self.recorder:
+            self.recorder.agent(pcm, start=time.monotonic())
+        with suppress(RuntimeError, OSError):
+            await self._send(media_message(self.stream_sid, pcm))
 
     async def _check_in(self) -> None:
         await self._say(self._next_check_in())

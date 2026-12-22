@@ -49,3 +49,43 @@ def test_humanized_agents_get_voice_delivery_guidance(env):
 
 def test_professional_agents_keep_their_steady_voice(env):
     assert "# How your voice sounds" not in session("professional")._instructions
+
+
+def test_telugu_agents_get_mixed_reaction_words():
+    from app.streaming.gemini_live_session import GeminiLiveSession
+
+    te = GeminiLiveSession("k", script="brief", language="te")
+    en = GeminiLiveSession("k", script="brief", language="en")
+    assert "అది చాలా బాధగా అనిపిస్తుంది నాకు" in te._instructions
+    assert "react first, Telugu and English mixed" not in en._instructions
+
+
+def test_call_feedback_rules_are_in_the_prompt():
+    """Call 398: asked 'are you free?' twice, picked the demo time itself, and stopped at 'you're right'."""
+    from app.streaming.gemini_live_session import GeminiLiveSession
+
+    text = GeminiLiveSession("k", script="brief", language="te")._instructions
+    assert "NEVER ASK IF THEY ARE FREE A SECOND TIME" in text
+    assert "Never pick the day or time for them" in text
+    assert "Never stop at just agreeing" in text
+    assert "suggest one specific time yourself" not in text
+
+
+def test_emotion_awareness_only_on_models_that_accept_it(env):
+    native = GeminiLiveSession("", "Book a site visit.", "te", model="gemini-2.5-flash-native-audio-latest")
+    assert native._setup_message()["setup"]["generationConfig"]["enableAffectiveDialog"] is True
+    assert "enableAffectiveDialog" not in session()._setup_message()["setup"]["generationConfig"]
+
+
+def test_short_acknowledgements_and_thinking_pauses_do_not_take_the_turn(env):
+    detection = session()._setup_message()["setup"]["realtimeInputConfig"]["automaticActivityDetection"]
+    assert detection["startOfSpeechSensitivity"] == "START_SENSITIVITY_LOW"
+    assert detection["endOfSpeechSensitivity"] == "END_SENSITIVITY_LOW"
+    assert detection["prefixPaddingMs"] >= 400
+    prompt = session()._instructions
+    assert "only means they are listening" in prompt
+    assert "line కొంచెం break అయింది" in prompt
+
+
+def test_listening_sounds_load_for_humanized_but_not_professional(env):
+    assert session("professional")._cue_clips == ()
